@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VOIN — Customer Inbox (Preview)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--navy:#050818;--cyan:#38bdf8;--purple:#a855f7}
+    body{font-family:'Plus Jakarta Sans',sans-serif;background:radial-gradient(circle at 15% 15%,rgba(168,85,247,.22),transparent 38%),radial-gradient(circle at 85% 20%,rgba(56,189,248,.18),transparent 42%),linear-gradient(180deg,#040714,#0a0f29 55%,#050818);color:#fff;min-height:100vh}
+    .display{font-family:Orbitron,sans-serif}
+    .panel{background:rgba(15,21,50,.78);backdrop-filter:blur(18px);border:1px solid rgba(168,85,247,.28);box-shadow:0 20px 50px rgba(0,0,0,.38)}
+    .tile{background:rgba(11,16,40,.82);border:1px solid rgba(129,140,248,.22)}
+    .active{background:rgba(99,102,241,.24);border-color:rgba(56,189,248,.55);color:#bae6fd}
+    .unread{border-left:3px solid #38bdf8}
+  </style>
+</head>
+<body>
+<header class="sticky top-0 z-10 border-b border-purple-500/20 bg-[#050818]/90 backdrop-blur-xl">
+  <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+    <a href="index.html" class="flex items-center gap-3"><div class="w-10 h-10 rounded-full border border-purple-400/60 flex items-center justify-center display font-bold">V</div><div><div class="display font-bold tracking-widest">VOIN</div><div class="text-[10px] text-purple-300 tracking-widest">CUSTOMER CENTER</div></div></a>
+    <a href="dashboard.html" class="text-sm text-cyan-200 border border-cyan-400/40 rounded-xl px-4 py-2">Back to Dashboard</a>
+  </div>
+</header>
+<main class="max-w-6xl mx-auto px-4 py-8">
+  <div class="flex flex-wrap justify-between items-end gap-3 mb-6">
+    <div><p class="text-xs uppercase tracking-[.25em] text-cyan-300">Account communication</p><h1 class="display text-2xl sm:text-3xl font-bold mt-2">Inbox & Updates</h1><p class="text-sm text-slate-300 mt-2">Pusat pemberitahuan dan informasi resmi VOIN.</p></div>
+    <span class="text-xs rounded-full border border-amber-400/40 bg-amber-500/10 text-amber-200 px-3 py-2">PREVIEW • SAMPLE DATA</span>
+  </div>
+  <div class="panel rounded-3xl p-4 sm:p-6 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="tile rounded-2xl p-4"><p class="text-xs text-slate-400">Account</p><p class="font-semibold mt-1">Preview Customer</p><p class="text-xs text-slate-500 mt-1">Belum terhubung ke akun login</p></div>
+      <div class="tile rounded-2xl p-4"><p class="text-xs text-slate-400">Unread messages</p><p class="display text-2xl text-cyan-300 mt-1" id="unreadCount">2</p></div>
+      <div class="tile rounded-2xl p-4"><p class="text-xs text-slate-400">Purchase record</p><p class="font-semibold mt-1">Not connected</p><p class="text-xs text-slate-500 mt-1">Tidak ada transaksi nyata ditampilkan</p></div>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <aside class="lg:col-span-3 panel rounded-3xl p-3 h-fit">
+      <p class="text-xs uppercase tracking-widest text-purple-300 px-3 py-2">Folders</p>
+      <button class="folder active w-full text-left rounded-xl border px-3 py-3 text-sm mb-2" data-filter="all">All messages <span class="float-right">3</span></button>
+      <button class="folder w-full text-left rounded-xl border border-transparent hover:bg-white/5 px-3 py-3 text-sm mb-2" data-filter="announcement">Project announcements</button>
+      <button class="folder w-full text-left rounded-xl border border-transparent hover:bg-white/5 px-3 py-3 text-sm mb-2" data-filter="account">Account notices</button>
+      <button class="folder w-full text-left rounded-xl border border-transparent hover:bg-white/5 px-3 py-3 text-sm" data-filter="security">Security notices</button>
+    </aside>
+    <section class="lg:col-span-9 panel rounded-3xl p-4 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h2 class="display text-lg font-bold">Messages</h2><p class="text-xs text-slate-400 mt-1">Informasi resmi dan notifikasi akun</p></div><button id="markAll" class="text-xs text-cyan-200 border border-cyan-400/30 rounded-lg px-3 py-2">Mark all as read</button></div>
+      <div id="messageList" class="space-y-3" aria-live="polite"></div>
+      <div id="empty" class="hidden text-center text-sm text-slate-400 py-10">Tidak ada pesan pada kategori ini.</div>
+    </section>
+  </div>
+  <div class="panel rounded-3xl p-5 mt-6">
+    <h2 class="display font-bold text-sm text-cyan-200">Catatan preview</h2>
+    <p class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">Ini adalah prototipe antarmuka dengan pesan contoh. Belum memakai autentikasi, database, wallet, tanda tangan digital, atau transaksi blockchain. Jangan gunakan data contoh sebagai bukti pembelian atau saldo VOIN.</p>
+  </div>
+</main>
+<script>
+const messages=[
+ {id:'demo-001',type:'announcement',title:'VOIN Project Update',date:'Contoh tanggal',read:false,body:'Ruang pembaruan resmi untuk perkembangan proyek, dokumentasi, hasil pengujian, dan perubahan roadmap. Pesan contoh ini bukan pengumuman peluncuran.'},
+ {id:'demo-002',type:'security',title:'Security & Account Safety',date:'Contoh tanggal',read:false,body:'Periksa domain website sebelum masuk. Jangan pernah membagikan seed phrase, private key, atau kode pemulihan kepada siapa pun. VOIN tidak meminta informasi rahasia tersebut melalui Inbox.'},
+ {id:'demo-003',type:'account',title:'Purchase history information',date:'Contoh tanggal',read:true,body:'Jika sistem pencatatan kelak diaktifkan setelah review independen, halaman riwayat akan menampilkan status verifikasi, jaringan asal, referensi transaksi, nilai aset, nilai konversi, batch, dan estimasi alokasi. Tidak ada transaksi pelanggan pada preview ini.'}
+];
+const list=document.getElementById('messageList'), empty=document.getElementById('empty'), count=document.getElementById('unreadCount');
+let filter='all';
+function render(){
+ const visible=messages.filter(m=>filter==='all'||m.type===filter);
+ list.innerHTML='';
+ visible.forEach(m=>{
+  const card=document.createElement('article'); card.className='tile rounded-2xl p-4 '+(!m.read?'unread':'');
+  const top=document.createElement('div');top.className='flex flex-wrap justify-between gap-2 items-center';
+  const tag=document.createElement('span');tag.className='text-[10px] uppercase tracking-widest text-purple-300';tag.textContent=m.type;
+  const date=document.createElement('span');date.className='text-[10px] text-slate-500';date.textContent=m.date;
+  top.append(tag,date);
+  const title=document.createElement('h3');title.className='font-semibold mt-3';title.textContent=m.title;
+  const body=document.createElement('p');body.className='text-xs sm:text-sm text-slate-300 leading-relaxed mt-2';body.textContent=m.body;
+  const action=document.createElement('button');action.className='text-xs text-cyan-300 mt-3';action.textContent=m.read?'Read':'Mark as read';
+  action.addEventListener('click',()=>{m.read=true;render()});
+  card.append(top,title,body,action);list.append(card);
+ });
+ empty.classList.toggle('hidden',visible.length>0);
+ count.textContent=messages.filter(m=>!m.read).length;
+}
+document.querySelectorAll('.folder').forEach(btn=>btn.addEventListener('click',()=>{filter=btn.dataset.filter;document.querySelectorAll('.folder').forEach(x=>x.classList.remove('active'));btn.classList.add('active');render()}));
+document.getElementById('markAll').addEventListener('click',()=>{messages.forEach(m=>m.read=true);render()});
+render();
+</script>
+</body>
+</html>
