@@ -200,20 +200,6 @@ function runSelfTests() {
   assert.equal(order.batchId, 1);
 
   assert.throws(() => sim.simulateClaim("SIM-BUYER-ALPHA", 1), /setelah Presale ditutup/);
-  const reconciliation = sim.finalizePresale({ distributionStartTimestamp: 1_797_000_000 });
-  assert.equal(reconciliation.status, "SIMULATED_CLOSED_AND_RECONCILED");
-  assert.equal(formatVoin(reconciliation.reconciledVoinBaseUnits), "5000");
-  assert.throws(() => sim.recordSimulatedPurchase({
-    buyerId: "SIM-BUYER-GAMMA", paymentMethod: "BNB", usdCents: 2_500,
-  }), /sudah ditutup/);
-
-  const { total, terms } = sim.getBuyerTermAmounts("SIM-BUYER-ALPHA");
-  assert.equal(terms.reduce((sum, amount) => sum + amount, 0n), total);
-  assert.deepEqual(terms.map(formatVoin), ["2000", "1500", "1500"]);
-
-  assert.equal(sim.simulateClaim("SIM-BUYER-ALPHA", 1).status,
-    "SIMULATED_CLAIM_ONLY_NO_TOKEN_TRANSFER");
-  assert.throws(() => sim.simulateClaim("SIM-BUYER-ALPHA", 1), /sudah diklaim/);
   assert.throws(() => sim.recordSimulatedPurchase({
     buyerId: "0x1234567890123456789012345678901234567890",
     paymentMethod: "BNB",
@@ -231,6 +217,21 @@ function runSelfTests() {
     paymentMethod: "BNB",
     usdCents: 995_100,
   }), /Batas simulasi/);
+
+  const { total, terms } = sim.getBuyerTermAmounts("SIM-BUYER-ALPHA");
+  assert.equal(terms.reduce((sum, amount) => sum + amount, 0n), total);
+  assert.deepEqual(terms.map(formatVoin), ["2000", "1500", "1500"]);
+
+  const reconciliation = sim.finalizePresale({ distributionStartTimestamp: 1_797_000_000 });
+  assert.equal(reconciliation.status, "SIMULATED_CLOSED_AND_RECONCILED");
+  assert.equal(formatVoin(reconciliation.reconciledVoinBaseUnits), "5000");
+  assert.throws(() => sim.recordSimulatedPurchase({
+    buyerId: "SIM-BUYER-GAMMA", paymentMethod: "BNB", usdCents: 2_500,
+  }), /sudah ditutup/);
+
+  assert.equal(sim.simulateClaim("SIM-BUYER-ALPHA", 1).status,
+    "SIMULATED_CLAIM_ONLY_NO_TOKEN_TRANSFER");
+  assert.throws(() => sim.simulateClaim("SIM-BUYER-ALPHA", 1), /sudah diklaim/);
 
   console.log("PASS: purchase calculation, batch pricing, 40/30/30 split,");
   console.log("      close/reconciliation gate, post-close purchase guard, duplicate claims,");
