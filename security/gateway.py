@@ -36,7 +36,7 @@ class VOINSecurityGateway:
         if not isinstance(host, str) or not host.strip():
             raise ValueError("Invalid host")
 
-        if isinstance(port, bool) or not isinstance(port, int) or not (1 <= port <= 65535):
+        if isinstance(port, bool) or not isinstance(port, int) or not (0 <= port <= 65535):
             raise ValueError("Port must be an integer between 1 and 65535")
 
         self.api_engine = api_engine
