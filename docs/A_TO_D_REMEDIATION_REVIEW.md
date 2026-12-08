@@ -158,4 +158,17 @@ The repository also contains a committed `node_modules/` tree and database file,
 
 ## Change boundary
 
-This review branch is documentation-only. No Solidity contract, payment logic, deployment script, wallet code, Mainnet setting, or security prototype file has been changed. No deployment, wallet connection, purchase, approval, transfer, claim, or other asset-moving transaction has been performed.
+This review branch contains documentation plus one isolated local-only simulator: `scripts/presale-simulator.js` and its guide `docs/PRESALE_SIMULATOR.md`. The simulator is in-memory and has no wallet, RPC, payment provider, private-key, token-transfer, or persistent-storage integration. No Solidity contract, real payment logic, deployment script, wallet code, Mainnet setting, or security prototype file has been changed. No deployment, wallet connection, real purchase, approval, transfer, claim, or other asset-moving transaction has been performed.
+
+
+## E. Local-only Presale simulation added
+
+A non-production simulator was added at `scripts/presale-simulator.js` with usage notes in `docs/PRESALE_SIMULATOR.md`.
+
+It models synthetic buyer IDs, the documented 10-batch quota/price progression, purchase limits, in-memory order records, and the 40% / 30% / 30% buyer entitlement split. Its payment and claim statuses explicitly indicate simulation only. It has no wallet, RPC, payment-provider, token-transfer, or persistence integration.
+
+Commands:
+- `node scripts/presale-simulator.js --self-test`
+- `node scripts/presale-simulator.js --demo`
+
+**Status: ADDED — source reviewed for isolation; runtime execution has not yet been independently verified in this environment. This does not resolve the Solidity, deployment, payment-security, or production-readiness blockers in A–D.**
