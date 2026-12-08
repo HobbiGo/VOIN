@@ -7,7 +7,7 @@ This document describes the database security baseline introduced by
 
 - PostgreSQL row-level security (RLS) is enabled and forced on every
   Customer Center table.
-- The `voin_app` application role is explicitly set to `NOBYPASSRLS`.
+- The `voin_customer_api` application role is provisioned as a least-privilege `read_write` role with `NOBYPASSRLS` (not an admin role).
 - Customer reads are scoped to the authenticated account ID.
 - Published Inbox messages are visible only while published and not expired.
 - Customers can create their own read receipts, but cannot write account
