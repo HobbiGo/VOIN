@@ -131,3 +131,12 @@ Kalkulator ini hanya memakai harga aset dan estimasi biaya ilustratif yang dimas
 File [inbox.html](inbox.html) menyediakan preview statis pusat pemberitahuan pelanggan: pengumuman proyek, informasi akun, dan notifikasi keamanan. Pesan di dalamnya adalah data contoh, bukan pesan resmi atau data akun aktif.
 
 Dokumen [CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md](docs/CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md) menjelaskan rancangan Inbox, riwayat pembelian per akun, status verifikasi bertahap, jejak audit, serta batas penggunaan tanda tangan digital. Halaman dashboard dan website utama belum diubah; preview ini belum terhubung ke login, database, wallet, atau transaksi.
+
+
+## Customer Account Center (UI preview)
+
+File [customer-account-center.html](customer-account-center.html) menyatukan Overview, Inbox & Updates, Purchase History, Allocation & Claim Status, dan Account Security dalam satu tampilan responsif. Gaya visual mengikuti dashboard VOIN yang sudah ada.
+
+Halaman ini berdiri sendiri dan **belum dihubungkan ke login, database, atau catatan pelanggan**. Angka dan pesan yang tampil adalah placeholder/sample; tidak ada saldo, pembelian, entitlement, atau klaim nyata. Link menuju `dashboard.html` hanya membuka dashboard yang sudah ada. Alur Wallet Connection pada dashboard tidak diubah oleh prototipe ini.
+
+Lihat [CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md](docs/CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md) untuk rancangan data dan kontrol keamanan. Integrasi backend atau transaksi nyata bukan bagian dari perubahan ini.

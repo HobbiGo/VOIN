@@ -92,3 +92,14 @@ If a future authoritative purchase ledger is ever approved, the final entitlemen
 - No login integration, database, wallet provider, blockchain RPC, bridge, payment gateway, live customer record, or signature verification.
 - Existing `index.html` and `dashboard.html` are intentionally untouched to preserve the current site design and behavior.
 - No changes to `main` or production deployment.
+
+
+## Customer Account Center UI preview
+
+- `customer-account-center.html` menyatukan Overview, Inbox & Updates, Purchase History, Allocation & Claim Status, dan Account Security.
+- Semua isi yang ditampilkan merupakan placeholder/sample. Tidak ada saldo, pembelian, entitlement, atau klaim nyata.
+- Navigasi ke `dashboard.html` hanya berupa tautan; file dashboard dan implementasi Wallet Connection tidak diubah.
+- Inbox memakai data contoh di memori halaman untuk demo filter dan read/unread. Perubahan tersebut tidak disimpan ke akun atau server.
+- Purchase History tidak mengarang transaksi. Allocation menampilkan proporsi rancangan 40% / 30% / 30% tanpa menghitung jumlah token karena entitlement final belum direkonsiliasi.
+- Halaman belum terhubung ke autentikasi, database, backend, wallet provider, pembayaran, bridge, RPC, atau signature verification.
+- Integrasi berikutnya harus menggunakan autentikasi server-side dan ledger otoritatif per akun; browser/localStorage tidak boleh menjadi sumber kebenaran status transaksi atau alokasi.
