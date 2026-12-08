@@ -539,7 +539,7 @@ def test_shared_in_memory_database():
 
     try:
 
-        peer_id = "memory-peer-001"
+        peer_id = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         endpoint = "https://memory.voin.network"
 
         storage.save_network_peer(
