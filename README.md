@@ -83,6 +83,12 @@ Sebelum komponen apa pun dinyatakan siap, lakukan sekurang-kurangnya:
 **Catatan:** README ini menyelaraskan dokumentasi tokenomics dengan draf 6 Desember 2026. Kode kontrak, konfigurasi deployment, test, dan dashboard belum otomatis berubah hanya karena README diperbarui. Semua komponen tersebut perlu dicocokkan dan diuji secara terpisah.
 
 
+## Spesifikasi kontrak Presale
+
+Dokumen [PRESALE_CONTRACT_SPEC.md](docs/PRESALE_CONTRACT_SPEC.md) merangkum lifecycle penutupan penjualan, rekonsiliasi, finalisasi ledger buyer, awal distribusi, dan claim 3 Term 40% / 30% / 30%. Dokumen tersebut adalah spesifikasi review, bukan bukti bahwa kontrak Solidity saat ini sudah menerapkan aturan tersebut.
+
+Kontrak Solidity yang ada masih memiliki blocker penting pada rekonsiliasi, vesting 3 Term, valuasi pembayaran, oracle harga, dan pembuktian cadangan token. Karena itu, kontrak tersebut belum boleh dianggap siap produksi atau digunakan menerima dana.
+
 ## Simulasi presale lokal (tanpa pembayaran nyata)
 
 Repository menyediakan simulator in-memory untuk memeriksa hitungan batch, batas pembelian, pencatatan order fiktif, dan pembagian klaim 40% / 30% / 30%. Simulator ini bukan payment gateway dan bukan implementasi presale on-chain.
