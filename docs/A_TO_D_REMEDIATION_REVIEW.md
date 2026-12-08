@@ -9,31 +9,43 @@ This document records the concrete A–D findings and the conditions that must b
 
 ## A. Reconcile Presale and Vesting
 
-### Agreed product rule
+### Agreed distribution rule
 
 - Presale buyer entitlements are reconciled after the sale closes.
-- The entitlement is claimable in exactly three stages: Term 1, Term 2, and Term 3.
+- Each buyer's final reconciled entitlement is divided into exactly three claim Terms:
+  - **Term 1: 40%**
+  - **Term 2: 30%**
+  - **Term 3: 30%**
+- The percentages apply to each buyer's final reconciled VOIN entitlement, not to the total supply or to each purchase separately.
+- The three percentages total 100%; no entitlement may be silently omitted or double-counted.
 - All three Terms must complete within at most 12 months from the formally defined distribution start.
 - Distribution may finish earlier only when all required conditions are met and buyer entitlements are preserved.
-- Term percentages and the schedule must be published and fixed before any purchase; no unilateral changes.
+- The 40% / 30% / 30% split is the agreed planning baseline and must be published with the applicable claim schedule before any purchase. It must not be changed unilaterally.
 - Unclaimed entitlements remain attributable to the buyer and must be reconcilable.
 - Completing claims does not guarantee exchange listing or market tradability.
+
+### Still to be specified
+
+- Exact claim-opening dates or objective release conditions for Term 1, Term 2, and Term 3.
+- The formal event and evidence that establish the distribution start and begin the 12-month period.
+- The process for reconciling purchases, refunds or reversals (if applicable), duplicate records, corrections, and buyer balances before the final ledger is frozen.
+- How early completion is determined and publicly evidenced without reducing any buyer's entitlement.
 
 ### Source findings
 
 1. `voinpresale.sol` calls `addAllocation(buyer, batchId, voinAmount)` during each purchase. This records buyer entitlements before final sale reconciliation.
 2. `voinvesting.sol` implements one global linear schedule using `vestingStart` and `vestingDuration`; it does not implement three independent Terms or the overall 12-month rule.
 3. There is no reviewed finalization/reconciliation lifecycle that freezes the purchase ledger and establishes the official distribution start.
-4. No authoritative Term 1/2/3 percentages or exact claim-opening rules are present in the reviewed source.
+4. The reviewed contracts do not implement the agreed 40% / 30% / 30% Term schedule.
 
 ### Required resolution
 
-- Keep Term percentages and dates unset until the authoritative tokenomics decision is formally approved.
+- Treat 40% / 30% / 30% as the approved documentation baseline; do not invent claim dates or release conditions.
 - Define a reconciliation specification covering total paid, total token entitlement, per-buyer entitlement, already-recorded allocations, corrections, and total available token balance.
 - Define the event that starts the 12-month clock and how early completion works without reducing entitlements.
-- Do not retrofit the current live-looking purchase-time allocation into a new schedule without a migration and compatibility review.
+- Do not retrofit the current purchase-time allocation into a new schedule without a migration and compatibility review.
 
-**Status: BLOCKED — specification gaps remain; no Solidity implementation is approved by this review.**
+**Status: PARTIALLY SPECIFIED — percentages are agreed; claim triggers, dates, reconciliation and contract implementation remain unresolved.**
 
 ## B. Make Tokenomics and parameters consistent
 
@@ -49,6 +61,8 @@ Total supply: **260,000,000 VOIN**.
 | Team & development | 10% | 26,000,000 |
 | **Total** | **100%** | **260,000,000** |
 
+If the full 156,000,000 VOIN Presale allocation is ultimately confirmed as the buyer entitlement pool, the corresponding illustrative Term totals are 62,400,000 VOIN (40%), 46,800,000 VOIN (30%), and 46,800,000 VOIN (30%). These are arithmetic projections, not proof that the contract currently reserves or holds those balances. Final buyer-level amounts must be calculated from the reconciled ledger.
+
 The README also describes ten equal Presale batches of 15,600,000 VOIN each, with planned prices from US$0.01 through US$0.10 in US$0.01 increments.
 
 ### Inconsistencies found
@@ -60,12 +74,12 @@ The README also describes ten equal Presale batches of 15,600,000 VOIN each, wit
 
 ### Required resolution
 
-- Maintain one approved source of truth for total supply, allocation, batch quota, and batch price.
+- Maintain one approved source of truth for total supply, allocation, batch quota, batch price, and the three-Term split.
 - Record the exact source and approval status for every parameter.
 - Do not silently choose between the conflicting batch price arrays.
-- Treat the allocation table as documentation until independently reconciled against actual token balances and contract restrictions.
+- Treat the allocation table and illustrative Term totals as documentation until independently reconciled against actual token balances and contract restrictions.
 
-**Status: PARTIALLY DOCUMENTED — batch pricing and on-chain allocation evidence still need reconciliation.**
+**Status: PARTIALLY DOCUMENTED — Term percentages are recorded; batch pricing and on-chain allocation evidence still need reconciliation.**
 
 ## C. Make tests test the actual contracts
 
@@ -122,7 +136,7 @@ The repository also contains a committed `node_modules/` tree and database file,
 
 ## Remediation order and evidence required
 
-1. Approve the missing three-Term specification and its source of truth (A/B).
+1. Record the agreed 40% / 30% / 30% distribution split and complete the remaining claim-trigger, schedule and reconciliation specification (A/B).
 2. Resolve parameter conflicts and document the final allocation/batch ledger (B).
 3. Align build paths and test fixtures, then obtain reproducible local compile/test evidence (C).
 4. Complete an independent review of payment valuation, treasury handling, Vesting funding, and prototype isolation (D).
