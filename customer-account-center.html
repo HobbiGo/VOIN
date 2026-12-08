@@ -31,7 +31,7 @@
     </a>
     <div class="flex items-center gap-2">
       <span class="hidden sm:inline-flex text-xs text-slate-400">Account workspace</span>
-      <a href="dashboard.html" class="btn rounded-xl px-3 py-2 text-xs font-semibold">Investor Dashboard ↗</a>
+      <button id="customerLogout" type="button" class="btn rounded-xl px-3 py-2 text-xs font-semibold">Sign out</button>
     </div>
   </div>
 </header>
@@ -39,14 +39,14 @@
 <main class="max-w-7xl mx-auto px-4 sm:px-6 py-7">
   <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
     <div><p class="text-xs uppercase tracking-[.22em] text-cyan-300">Private account area</p><h1 class="display text-2xl sm:text-3xl font-extrabold mt-2">Customer Account Center</h1><p class="text-sm text-slate-400 mt-2">Satu tempat untuk pembaruan, catatan aktivitas, dan ringkasan alokasi VOIN.</p></div>
-    <span class="pill rounded-full px-3 py-2 text-[11px] font-bold tracking-wider self-start">PREVIEW • SAMPLE DATA ONLY</span>
+    <span class="pill rounded-full px-3 py-2 text-[11px] font-bold tracking-wider self-start">IDENTITY SESSION • FINANCIAL DATA PREVIEW</span>
   </div>
 
   <section class="panel rounded-3xl p-5 sm:p-6 mb-6">
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
       <div class="flex items-center gap-4">
         <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-600 to-cyan-500 flex items-center justify-center display font-bold text-xl shadow-lg">VC</div>
-        <div><div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg">Preview Customer</h2><span class="text-[10px] rounded-full bg-slate-700/70 border border-slate-500/40 px-2 py-1 text-slate-300">DEMO ACCOUNT</span></div><p class="text-xs text-slate-400 mt-1">Akun contoh • belum terhubung ke autentikasi pelanggan</p></div>
+        <div><div class="flex flex-wrap items-center gap-2"><h2 id="accountDisplayName" class="font-bold text-lg">Loading verified account…</h2><span id="accountStatus" class="text-[10px] rounded-full bg-emerald-500/10 border border-emerald-400/30 px-2 py-1 text-emerald-200">CHECKING SESSION</span></div><p id="accountWalletAddress" class="text-xs text-slate-400 mt-1 break-all">Checking server-side wallet session…</p></div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 lg:min-w-[510px]">
         <div class="tile rounded-2xl p-3"><p class="text-[11px] text-slate-400">Inbox unread</p><p id="unreadMetric" class="display text-xl text-cyan-300 mt-1">2</p></div>
@@ -54,7 +54,7 @@
         <div class="tile rounded-2xl p-3 col-span-2 sm:col-span-1"><p class="text-[11px] text-slate-400">Final allocation</p><p class="display text-xl mt-1">—</p><p class="text-[10px] text-slate-500">Awaiting reconciliation</p></div>
       </div>
     </div>
-    <div class="mt-5 rounded-2xl border border-amber-400/20 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-amber-100/90"><strong>Important:</strong> Halaman ini hanya preview antarmuka. Tidak ada login aktif, transaksi, saldo, pembayaran, alokasi final, atau klaim token yang sedang diverifikasi di sini.</div>
+    <div class="mt-5 rounded-2xl border border-amber-400/20 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-amber-100/90"><strong>Account security:</strong> Identitas wallet diverifikasi oleh server dan sesi disimpan melalui cookie HttpOnly. Riwayat pembelian, saldo, pembayaran, alokasi final, dan klaim belum terhubung ke sumber data otoritatif; angka pada bagian tersebut bukan catatan finansial pelanggan.</div>
   </section>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -67,7 +67,7 @@
         <button class="nav-item w-full text-left rounded-xl px-3 py-3 text-sm font-semibold" data-tab="allocation">◇ &nbsp; Allocation & Claim</button>
         <button class="nav-item w-full text-left rounded-xl px-3 py-3 text-sm font-semibold" data-tab="security">⌑ &nbsp; Account Security</button>
       </nav>
-      <div class="border-t border-purple-500/20 mt-4 pt-4 px-3 pb-2"><p class="text-[10px] text-slate-500 leading-relaxed">Menu ini belum memakai sesi akun pelanggan. Jangan masukkan informasi rahasia.</p></div>
+      <div class="border-t border-purple-500/20 mt-4 pt-4 px-3 pb-2"><p class="text-[10px] text-slate-500 leading-relaxed">Sesi akun diverifikasi oleh server. Jangan pernah membagikan seed phrase atau private key.</p></div>
     </aside>
 
     <div class="lg:col-span-9 space-y-5">
@@ -105,50 +105,107 @@
       <section id="tab-security" class="tab-panel panel rounded-3xl p-5 sm:p-6" hidden>
         <div class="mb-5"><h2 class="display font-bold text-lg">Account Security</h2><p class="text-xs text-slate-400 mt-1">Informasi keselamatan akun dan prinsip perlindungan data</p></div>
         <div class="space-y-3">
-          <div class="tile rounded-2xl p-4"><p class="font-semibold text-cyan-200 text-sm">Wallet connection</p><p class="text-xs text-slate-400 mt-2">Status koneksi wallet tidak dibaca atau diubah oleh halaman preview ini. Gunakan alur wallet resmi pada website utama.</p><a href="dashboard.html" class="inline-block text-xs text-cyan-300 mt-3">Open existing dashboard →</a></div>
+          <div class="tile rounded-2xl p-4"><p class="font-semibold text-cyan-200 text-sm">Wallet authentication</p><p id="walletSessionStatus" class="text-xs text-slate-400 mt-2">Session status will appear here after server validation.</p><a href="index.html" class="inline-block text-xs text-cyan-300 mt-3">Return to VOIN website →</a></div>
           <div class="tile rounded-2xl p-4"><p class="font-semibold text-cyan-200 text-sm">Digital signatures</p><p class="text-xs text-slate-400 mt-2">Tanda tangan digital dapat mengautentikasi persetujuan atas pesan tertentu, tetapi tidak otomatis membuktikan pembayaran telah settle atau saldo token benar.</p></div>
           <div class="tile rounded-2xl p-4"><p class="font-semibold text-rose-200 text-sm">Never share secrets</p><p class="text-xs text-slate-400 mt-2">Jangan pernah membagikan seed phrase, private key, password, atau kode pemulihan kepada siapa pun, termasuk melalui pesan Inbox.</p></div>
         </div>
       </section>
     </div>
   </div>
-  <footer class="text-center text-[11px] text-slate-600 py-8">VOIN Customer Account Center • UI prototype • No live financial activity</footer>
+  <footer class="text-center text-[11px] text-slate-600 py-8">VOIN Customer Account Center • Server-verified identity • Financial records not connected</footer>
 </main>
 <script>
-const messages=[
- {id:'sample-01',type:'announcement',title:'VOIN Project Updates',date:'Sample notice',read:false,body:'Bagian ini akan menampilkan pengumuman resmi, perkembangan dokumentasi, hasil pengujian, dan pembaruan proyek setelah sistem publikasi resmi tersedia.'},
- {id:'sample-02',type:'security',title:'Account & Wallet Safety',date:'Sample notice',read:false,body:'Pastikan domain website benar. Jangan pernah membagikan seed phrase, private key, atau kode pemulihan. Tim VOIN tidak memerlukan informasi rahasia tersebut melalui Inbox.'},
- {id:'sample-03',type:'account',title:'Purchase record information',date:'Sample notice',read:true,body:'Riwayat pembelian hanya akan muncul setelah bukti transaksi diverifikasi dan pencatatan entitlement dilakukan oleh sistem otoritatif. Tidak ada transaksi pelanggan pada preview ini.'}
-];
-let activeFilter='all';
-const list=document.getElementById('messageList');
-function renderMessages(){
- const visible=messages.filter(m=>activeFilter==='all'||m.type===activeFilter);
- list.replaceChildren();
- visible.forEach(m=>{
-  const card=document.createElement('article');card.className='tile rounded-2xl p-4';
-  const row=document.createElement('div');row.className='flex flex-wrap justify-between gap-2';
-  const category=document.createElement('span');category.className='text-[10px] uppercase tracking-widest text-purple-300';category.textContent=m.type;
-  const date=document.createElement('span');date.className='text-[10px] text-slate-500';date.textContent=m.date;row.append(category,date);
-  const title=document.createElement('h3');title.className='font-semibold mt-3';title.textContent=m.title;
-  const body=document.createElement('p');body.className='text-xs text-slate-300 leading-relaxed mt-2';body.textContent=m.body;
-  const action=document.createElement('button');action.className='text-xs text-cyan-300 mt-3';action.textContent=m.read?'Read':'Mark as read';action.addEventListener('click',()=>{m.read=true;renderMessages()});
-  card.append(row,title,body,action);list.append(card);
- });
- document.getElementById('emptyMessages').classList.toggle('hidden',visible.length>0);
- const unread=messages.filter(m=>!m.read).length;
- document.getElementById('unreadMetric').textContent=unread;
- document.getElementById('inboxBadge').textContent=unread;
-}
-function showTab(name){
- document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!=='tab-'+name);
- document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
-}
-document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
-document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.goto)));
-document.querySelectorAll('.filter-btn').forEach(b=>b.addEventListener('click',()=>{activeFilter=b.dataset.filter;document.querySelectorAll('.filter-btn').forEach(x=>x.classList.remove('btn'));b.classList.add('btn');renderMessages()}));
-document.getElementById('markAllRead').addEventListener('click',()=>{messages.forEach(m=>m.read=true);renderMessages()});
-renderMessages();
+(async function bootCustomerCenter() {
+  const main = document.querySelector('main');
+  main.style.visibility = 'hidden';
+
+  function showSignedOut(message) {
+    main.innerHTML = `
+      <section class="panel rounded-3xl p-7 sm:p-10 max-w-2xl mx-auto text-center">
+        <div class="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-400/30 flex items-center justify-center mx-auto text-2xl">⌑</div>
+        <p class="text-xs uppercase tracking-[.22em] text-cyan-300 mt-5">Secure customer access</p>
+        <h1 class="display text-xl sm:text-2xl font-bold mt-3">Sign-in required</h1>
+        <p class="text-sm text-slate-300 mt-3 leading-relaxed">${message}</p>
+        <a href="index.html" class="btn inline-flex rounded-xl px-5 py-3 text-sm font-semibold mt-6">Return to VOIN and connect wallet</a>
+      </section>`;
+    main.style.visibility = 'visible';
+  }
+
+  let session;
+  try {
+    const response = await fetch('/api/customer-auth/session', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json' }
+    });
+    session = await response.json().catch(() => ({}));
+    if (!response.ok || !session.authenticated || !session.account) {
+      showSignedOut('Connect your wallet on the official VOIN website and sign the one-time login message. Entering an address alone is not enough to sign in.');
+      return;
+    }
+  } catch (_) {
+    showSignedOut('The secure account service could not be reached. No demo identity will be shown. Please try again when the service is available.');
+    return;
+  }
+
+  const account = session.account;
+  document.getElementById('accountDisplayName').textContent = account.display_name || 'VOIN Customer';
+  document.getElementById('accountStatus').textContent = account.status === 'ACTIVE' ? 'WALLET VERIFIED' : account.status;
+  document.getElementById('accountWalletAddress').textContent = account.wallet_address || '';
+  document.getElementById('walletSessionStatus').textContent = 'Wallet ownership verified. The server issued an HttpOnly session cookie. No blockchain transaction or token approval was requested.';
+  main.style.visibility = 'visible';
+
+  // No sample messages are represented as real account notices.
+  const messages = [];
+  let activeFilter = 'all';
+  const list = document.getElementById('messageList');
+
+  function renderMessages() {
+    const visible = messages.filter(m => activeFilter === 'all' || m.type === activeFilter);
+    list.replaceChildren();
+    visible.forEach(m => {
+      const card = document.createElement('article'); card.className = 'tile rounded-2xl p-4';
+      const title = document.createElement('h3'); title.className = 'font-semibold'; title.textContent = m.title;
+      const body = document.createElement('p'); body.className = 'text-xs text-slate-300 leading-relaxed mt-2'; body.textContent = m.body;
+      card.append(title, body); list.append(card);
+    });
+    document.getElementById('emptyMessages').classList.toggle('hidden', visible.length > 0);
+    document.getElementById('unreadMetric').textContent = '0';
+    document.getElementById('inboxBadge').textContent = '0';
+  }
+
+  function showTab(name) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.hidden = p.id !== 'tab-' + name);
+    document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.tab === name));
+  }
+
+  document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => showTab(button.dataset.tab)));
+  document.querySelectorAll('[data-goto]').forEach(button => button.addEventListener('click', () => showTab(button.dataset.goto)));
+  document.querySelectorAll('.filter-btn').forEach(button => button.addEventListener('click', () => {
+    activeFilter = button.dataset.filter;
+    document.querySelectorAll('.filter-btn').forEach(item => item.classList.remove('btn'));
+    button.classList.add('btn');
+    renderMessages();
+  }));
+  document.getElementById('markAllRead').disabled = true;
+  document.getElementById('markAllRead').title = 'Inbox is not connected to live message data yet';
+
+  document.getElementById('customerLogout').addEventListener('click', async () => {
+    const button = document.getElementById('customerLogout');
+    button.disabled = true;
+    try {
+      await fetch('/api/customer-auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' }
+      });
+    } finally {
+      window.location.replace('index.html');
+    }
+  });
+
+  renderMessages();
+})();
 </script>
 </body>
 </html>
