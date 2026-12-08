@@ -140,3 +140,8 @@ File [customer-account-center.html](customer-account-center.html) menyatukan Ove
 Halaman ini berdiri sendiri dan **belum dihubungkan ke login, database, atau catatan pelanggan**. Angka dan pesan yang tampil adalah placeholder/sample; tidak ada saldo, pembelian, entitlement, atau klaim nyata. Link menuju `dashboard.html` hanya membuka dashboard yang sudah ada. Alur Wallet Connection pada dashboard tidak diubah oleh prototipe ini.
 
 Lihat [CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md](docs/CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md) untuk rancangan data dan kontrol keamanan. Integrasi backend atau transaksi nyata bukan bagian dari perubahan ini.
+
+
+## Customer Center database foundation
+
+Skema PostgreSQL terisolasi untuk profil pelanggan dan Inbox tersedia di [migrations/001_customer_center.sql](migrations/001_customer_center.sql). Batas integrasi, konfigurasi koneksi, dan kontrak autentikasi server dijelaskan di [CUSTOMER_CENTER_DATABASE_FOUNDATION.md](docs/CUSTOMER_CENTER_DATABASE_FOUNDATION.md). Skema ini belum diterapkan ke database aktif; pemilihan provider dan autentikasi server-side masih diperlukan. Tidak ada perubahan pada wallet connection, dashboard, website utama, atau production.
