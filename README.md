@@ -111,3 +111,16 @@ Batasan penting:
 - Claim Term 1, 2, dan 3 dicatat secara terpisah dan masing-masing hanya sekali per buyer.
 - Simulator tidak menetapkan tanggal atau jadwal pembukaan Term dan tidak mengukur batas kalender 12 bulan; periode tersebut harus dihitung dari peristiwa awal distribusi resmi yang kelak ditetapkan dalam dokumen final.
 - Simulator tidak membuktikan kontrak Solidity, backend, atau sistem pembayaran siap digunakan.
+
+
+## Simulasi estimasi aset multi-chain menuju BSC
+
+Dokumen [MULTICHAIN_QUOTE_FLOW.md](docs/MULTICHAIN_QUOTE_FLOW.md) menjelaskan model desain: BSC tetap menjadi jaringan tujuan pencatatan, sedangkan ETH (Ethereum), SOL (Solana), dan BTC (Bitcoin) hanya dimodelkan sebagai aset sumber untuk kalkulasi estimasi. Perpindahan lintas jaringan tidak terjadi otomatis.
+
+Jalankan kalkulator offline:
+
+```bash
+node scripts/multichain-quote-simulator.js --self-test
+```
+
+Kalkulator ini hanya memakai harga aset dan estimasi biaya ilustratif yang dimasukkan secara eksplisit. Ia tidak mengambil harga pasar, menghubungkan wallet, mengirim aset, memakai bridge, menerima pembayaran, memverifikasi settlement, atau membuat entitlement buyer. Hasilnya adalah **quote simulasi saja**, bukan harga final atau transaksi pembelian.

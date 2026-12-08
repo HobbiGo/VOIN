@@ -29,6 +29,9 @@ jobs:
       - name: Run Presale Simulator Demo
         run: node scripts/presale-simulator.js --demo
 
+      - name: Run Multi-Chain Quote Simulator Self-Test
+        run: node scripts/multichain-quote-simulator.js --self-test
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
