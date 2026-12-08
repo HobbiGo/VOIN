@@ -272,5 +272,5 @@ class VOINChallengeEngine:
             "wallet_ownership_validation": True,
             "atomic_consumption": True,
             "replay_protection": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
