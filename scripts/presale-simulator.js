@@ -41,10 +41,16 @@ class PresaleSimulator {
     this.buyerEntitlements = new Map();
     this.orders = [];
     this.claimLedger = new Map();
+    this.presaleFinalized = false;
+    this.reconciliation = null;
+    this.distributionStartTimestamp = null;
     this.nextOrderNumber = 1;
   }
 
   recordSimulatedPurchase({ buyerId, paymentMethod, usdCents }) {
+    if (this.presaleFinalized) {
+      throw new Error("Presale simulasi sudah ditutup dan direkonsiliasi.");
+    }
     if (typeof buyerId !== "string" || !/^SIM-BUYER-[A-Z0-9_-]{1,40}$/.test(buyerId)) {
       throw new Error("Gunakan ID pembeli fiktif dengan format SIM-BUYER-...");
     }
@@ -101,6 +107,30 @@ class PresaleSimulator {
     return order;
   }
 
+  finalizePresale({ distributionStartTimestamp }) {
+    if (this.presaleFinalized) throw new Error("Presale simulasi sudah difinalisasi.");
+    if (!Number.isSafeInteger(distributionStartTimestamp) || distributionStartTimestamp <= 0) {
+      throw new Error("Timestamp awal distribusi simulasi wajib berupa Unix timestamp positif.");
+    }
+
+    const orderTotal = this.orders.reduce((sum, order) => sum + order.voinBaseUnits, 0n);
+    const buyerTotal = [...this.buyerEntitlements.values()].reduce((sum, amount) => sum + amount, 0n);
+    const batchTotal = this.batches.reduce((sum, batch) => sum + batch.soldBaseUnits, 0n);
+    if (orderTotal !== buyerTotal || buyerTotal !== batchTotal) {
+      throw new Error("Rekonsiliasi gagal: total order, buyer, dan batch tidak sama.");
+    }
+
+    this.presaleFinalized = true;
+    this.distributionStartTimestamp = distributionStartTimestamp;
+    this.reconciliation = Object.freeze({
+      orderCount: this.orders.length,
+      reconciledVoinBaseUnits: buyerTotal,
+      distributionStartTimestamp,
+      status: "SIMULATED_CLOSED_AND_RECONCILED",
+    });
+    return this.reconciliation;
+  }
+
   getBuyerTermAmounts(buyerId) {
     const total = this.buyerEntitlements.get(buyerId) || 0n;
     const term1 = (total * 40n) / 100n;
@@ -110,6 +140,9 @@ class PresaleSimulator {
   }
 
   simulateClaim(buyerId, termNumber) {
+    if (!this.presaleFinalized || !this.reconciliation) {
+      throw new Error("Claim simulasi hanya dapat dilakukan setelah Presale ditutup dan direkonsiliasi.");
+    }
     if (!Number.isInteger(termNumber) || termNumber < 1 || termNumber > 3) {
       throw new Error("Term harus 1, 2, atau 3.");
     }
@@ -132,6 +165,8 @@ class PresaleSimulator {
     const sold = this.batches.reduce((sum, batch) => sum + batch.soldBaseUnits, 0n);
     return {
       mode: "LOCAL_SIMULATION_ONLY",
+      presaleFinalized: this.presaleFinalized,
+      reconciliationStatus: this.reconciliation ? this.reconciliation.status : "NOT_FINALIZED",
       orderCount: this.orders.length,
       currentBatch: this.currentBatchIndex < this.batches.length
         ? this.batches[this.currentBatchIndex].id
@@ -164,6 +199,14 @@ function runSelfTests() {
   assert.equal(formatVoin(order.voinBaseUnits), "5000");
   assert.equal(order.batchId, 1);
 
+  assert.throws(() => sim.simulateClaim("SIM-BUYER-ALPHA", 1), /setelah Presale ditutup/);
+  const reconciliation = sim.finalizePresale({ distributionStartTimestamp: 1_797_000_000 });
+  assert.equal(reconciliation.status, "SIMULATED_CLOSED_AND_RECONCILED");
+  assert.equal(formatVoin(reconciliation.reconciledVoinBaseUnits), "5000");
+  assert.throws(() => sim.recordSimulatedPurchase({
+    buyerId: "SIM-BUYER-GAMMA", paymentMethod: "BNB", usdCents: 2_500,
+  }), /sudah ditutup/);
+
   const { total, terms } = sim.getBuyerTermAmounts("SIM-BUYER-ALPHA");
   assert.equal(terms.reduce((sum, amount) => sum + amount, 0n), total);
   assert.deepEqual(terms.map(formatVoin), ["2000", "1500", "1500"]);
@@ -190,7 +233,8 @@ function runSelfTests() {
   }), /Batas simulasi/);
 
   console.log("PASS: purchase calculation, batch pricing, 40/30/30 split,");
-  console.log("      duplicate claim guard, synthetic buyer IDs, and purchase limits.");
+  console.log("      close/reconciliation gate, post-close purchase guard, duplicate claims,");
+  console.log("      synthetic buyer IDs, and purchase limits.");
   console.log("PASS: no wallet, network, payment, or blockchain integration exists.");
 }
 
@@ -206,6 +250,7 @@ function runDemo() {
     paymentMethod: "USDC",
     usdCents: 10_000,
   });
+  sim.finalizePresale({ distributionStartTimestamp: 1_797_000_000 });
 
   console.log("=== VOIN LOCAL PRESALE SIMULATION ===");
   console.log(JSON.stringify(sim.summary(), null, 2));
