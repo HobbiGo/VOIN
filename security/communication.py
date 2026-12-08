@@ -466,5 +466,5 @@ class VOINCommunicationEngine:
             "replay_protection": True,
             "message_handlers": True,
             "live_network_transport": False,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
