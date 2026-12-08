@@ -79,6 +79,35 @@ AS $$
   LIMIT 1;
 $$;
 
+
+ALTER TABLE customer_center.wallet_auth_challenges
+  ADD COLUMN IF NOT EXISTS verify_attempts INTEGER NOT NULL DEFAULT 0
+  CHECK (verify_attempts BETWEEN 0 AND 5);
+
+CREATE OR REPLACE FUNCTION customer_center.consume_wallet_auth_attempt(
+  p_challenge_id TEXT,
+  p_wallet_address TEXT
+) RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, customer_center
+AS $
+DECLARE
+  v_count INTEGER;
+BEGIN
+  UPDATE customer_center.wallet_auth_challenges
+  SET verify_attempts = verify_attempts + 1
+  WHERE challenge_id = p_challenge_id
+    AND wallet_address = lower(p_wallet_address)
+    AND consumed_at IS NULL
+    AND expires_at > now()
+    AND verify_attempts < 5;
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count = 1;
+END;
+$;
+
 CREATE OR REPLACE FUNCTION customer_center.consume_wallet_auth_challenge(
   p_challenge_id TEXT,
   p_wallet_address TEXT,
@@ -199,6 +228,7 @@ REVOKE ALL ON customer_center.wallet_auth_challenges,
 REVOKE ALL ON FUNCTION customer_center.create_wallet_auth_challenge(TEXT,TEXT,TEXT,TEXT,TIMESTAMPTZ) FROM PUBLIC;
 REVOKE ALL ON FUNCTION customer_center.get_wallet_auth_challenge(TEXT,TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION customer_center.consume_wallet_auth_challenge(TEXT,TEXT,TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.consume_wallet_auth_attempt(TEXT,TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION customer_center.get_or_create_wallet_account(TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION customer_center.create_customer_session(TEXT,UUID,TIMESTAMPTZ) FROM PUBLIC;
 REVOKE ALL ON FUNCTION customer_center.resolve_customer_session(TEXT) FROM PUBLIC;
@@ -207,6 +237,7 @@ REVOKE ALL ON FUNCTION customer_center.revoke_customer_session(TEXT) FROM PUBLIC
 GRANT EXECUTE ON FUNCTION customer_center.create_wallet_auth_challenge(TEXT,TEXT,TEXT,TEXT,TIMESTAMPTZ) TO voin_customer_api;
 GRANT EXECUTE ON FUNCTION customer_center.get_wallet_auth_challenge(TEXT,TEXT) TO voin_customer_api;
 GRANT EXECUTE ON FUNCTION customer_center.consume_wallet_auth_challenge(TEXT,TEXT,TEXT) TO voin_customer_api;
+GRANT EXECUTE ON FUNCTION customer_center.consume_wallet_auth_attempt(TEXT,TEXT) TO voin_customer_api;
 GRANT EXECUTE ON FUNCTION customer_center.get_or_create_wallet_account(TEXT) TO voin_customer_api;
 GRANT EXECUTE ON FUNCTION customer_center.create_customer_session(TEXT,UUID,TIMESTAMPTZ) TO voin_customer_api;
 GRANT EXECUTE ON FUNCTION customer_center.resolve_customer_session(TEXT) TO voin_customer_api;
