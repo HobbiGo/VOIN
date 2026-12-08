@@ -138,7 +138,7 @@ def _voin_engine_info(cls):
         "request_id": True,
         "security_headers": True,
         "error_handling": True,
-        "status": "MAINNET_READY"
+        "status": "READY_FOR_TESTING"
     }
 
 
