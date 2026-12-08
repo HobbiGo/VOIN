@@ -380,5 +380,5 @@ class VOINSecurityMonitor:
 
             "threshold_alerts": True,
             "storage": "SQLite",
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
