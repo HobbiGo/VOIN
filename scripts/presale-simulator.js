@@ -43,7 +43,7 @@ class PresaleSimulator {
     this.claimLedger = new Map();
     this.presaleFinalized = false;
     this.reconciliation = null;
-    this.distributionStartTimestamp = null;
+    this.distributionStarted = false;
     this.nextOrderNumber = 1;
   }
 
@@ -107,11 +107,8 @@ class PresaleSimulator {
     return order;
   }
 
-  finalizePresale({ distributionStartTimestamp }) {
+  finalizePresale() {
     if (this.presaleFinalized) throw new Error("Presale simulasi sudah difinalisasi.");
-    if (!Number.isSafeInteger(distributionStartTimestamp) || distributionStartTimestamp <= 0) {
-      throw new Error("Timestamp awal distribusi simulasi wajib berupa Unix timestamp positif.");
-    }
 
     const orderTotal = this.orders.reduce((sum, order) => sum + order.voinBaseUnits, 0n);
     const buyerTotal = [...this.buyerEntitlements.values()].reduce((sum, amount) => sum + amount, 0n);
@@ -121,14 +118,21 @@ class PresaleSimulator {
     }
 
     this.presaleFinalized = true;
-    this.distributionStartTimestamp = distributionStartTimestamp;
     this.reconciliation = Object.freeze({
       orderCount: this.orders.length,
       reconciledVoinBaseUnits: buyerTotal,
-      distributionStartTimestamp,
       status: "SIMULATED_CLOSED_AND_RECONCILED",
     });
     return this.reconciliation;
+  }
+
+  startDistribution() {
+    if (!this.presaleFinalized || !this.reconciliation) {
+      throw new Error("Distribusi simulasi hanya dapat dimulai setelah Presale ditutup dan direkonsiliasi.");
+    }
+    if (this.distributionStarted) throw new Error("Distribusi simulasi sudah dimulai.");
+    this.distributionStarted = true;
+    return { status: "SIMULATED_DISTRIBUTION_STARTED" };
   }
 
   getBuyerTermAmounts(buyerId) {
@@ -140,8 +144,8 @@ class PresaleSimulator {
   }
 
   simulateClaim(buyerId, termNumber) {
-    if (!this.presaleFinalized || !this.reconciliation) {
-      throw new Error("Claim simulasi hanya dapat dilakukan setelah Presale ditutup dan direkonsiliasi.");
+    if (!this.presaleFinalized || !this.reconciliation || !this.distributionStarted) {
+      throw new Error("Claim simulasi hanya dapat dilakukan setelah Presale ditutup, direkonsiliasi, dan distribusi dimulai.");
     }
     if (!Number.isInteger(termNumber) || termNumber < 1 || termNumber > 3) {
       throw new Error("Term harus 1, 2, atau 3.");
@@ -167,6 +171,7 @@ class PresaleSimulator {
       mode: "LOCAL_SIMULATION_ONLY",
       presaleFinalized: this.presaleFinalized,
       reconciliationStatus: this.reconciliation ? this.reconciliation.status : "NOT_FINALIZED",
+      distributionStarted: this.distributionStarted,
       orderCount: this.orders.length,
       currentBatch: this.currentBatchIndex < this.batches.length
         ? this.batches[this.currentBatchIndex].id
@@ -222,9 +227,11 @@ function runSelfTests() {
   assert.equal(terms.reduce((sum, amount) => sum + amount, 0n), total);
   assert.deepEqual(terms.map(formatVoin), ["2000", "1500", "1500"]);
 
-  const reconciliation = sim.finalizePresale({ distributionStartTimestamp: 1_797_000_000 });
+  const reconciliation = sim.finalizePresale();
   assert.equal(reconciliation.status, "SIMULATED_CLOSED_AND_RECONCILED");
   assert.equal(formatVoin(reconciliation.reconciledVoinBaseUnits), "5000");
+  assert.throws(() => sim.simulateClaim("SIM-BUYER-ALPHA", 1), /distribusi dimulai/);
+  assert.equal(sim.startDistribution().status, "SIMULATED_DISTRIBUTION_STARTED");
   assert.throws(() => sim.recordSimulatedPurchase({
     buyerId: "SIM-BUYER-GAMMA", paymentMethod: "BNB", usdCents: 2_500,
   }), /sudah ditutup/);
@@ -251,7 +258,8 @@ function runDemo() {
     paymentMethod: "USDC",
     usdCents: 10_000,
   });
-  sim.finalizePresale({ distributionStartTimestamp: 1_797_000_000 });
+  sim.finalizePresale();
+  sim.startDistribution();
 
   console.log("=== VOIN LOCAL PRESALE SIMULATION ===");
   console.log(JSON.stringify(sim.summary(), null, 2));
