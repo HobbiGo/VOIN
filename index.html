@@ -631,7 +631,6 @@
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
         const MAX_PURCHASE_USD_PER_BATCH = VOIN_CFG?.limitsUsd?.maxPurchaseUsdPerWalletPerBatch ? Number(VOIN_CFG.limitsUsd.maxPurchaseUsdPerWalletPerBatch) : 10000;
         const TREASURY_ADDRESS = VOIN_CFG?.treasuryAddress || "0xAEb22359588A50e6F746004E66418Eb2c978dAA2";
-        const STORAGE_HISTORY_KEY = "voin_wallet_history";
 
         // Locked USD price per 1 VOIN for each batch (1 - 10)
         const LOCKED_BATCH_PRICES_USD = {
@@ -712,28 +711,6 @@
                 timeStr: `${hours}:${minutes}:${seconds}`,
                 fullFormatted: `${day} ${monthName} ${year} • ${hours}:${minutes}:${seconds}`
             };
-        }
-
-        function getWalletHistory() {
-            try {
-                const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
-                return raw ? JSON.parse(raw) : [];
-            } catch (_) {
-                return [];
-            }
-        }
-
-        function appendWalletHistoryEntry(entry) {
-            const existing = getWalletHistory();
-            const fallbackRank = existing.length + 1;
-            const record = {
-                id: `VOIN-${Date.now()}`,
-                rank: entry.salesRank ?? fallbackRank,
-                ...entry
-            };
-            existing.unshift(record);
-            localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(existing));
-            return record;
         }
 
         function updateWalletUI(address, provider = "", authenticated = false) {
@@ -991,136 +968,12 @@
         }
 
         async function buyTokens() {
-            const address = document.getElementById("walletAddress").value.trim();
-            const amount = parseFloat(document.getElementById("amountPaid").value);
-            const buyBtn = document.getElementById("buyBtn");
-            const activeBatch = Number(document.getElementById("currentBatch").innerText) || 1;
-
-            if (!address || Number.isNaN(amount) || amount < MIN_PURCHASE_USD || amount > MAX_PURCHASE_USD_PER_BATCH) {
-                Swal.fire({
-                    ...swalTheme,
-                    title: "Invalid Purchase Amount",
-                    text: `Please enter a valid wallet address and payment amount between $${MIN_PURCHASE_USD} and $${MAX_PURCHASE_USD_PER_BATCH.toLocaleString("en-US")} per wallet per batch.`,
-                    icon: "error"
-                });
-                return;
-            }
-
-            updateWalletUI(address);
-            buyBtn.disabled = true;
-
-            Swal.fire({
+            await Swal.fire({
                 ...swalTheme,
-                title: "Processing...",
-                text: "Submitting VOIN presale order",
-                allowOutsideClick: false,
-                didOpen: () => Swal.showLoading()
+                title: "Presale purchase is not available yet",
+                text: "The server-side purchase endpoint is currently disabled. No payment, transaction, or local purchase record has been created.",
+                icon: "info"
             });
-
-            const ts = formatTimestampParts(new Date());
-            const activePriceUsd = getBatchPriceUsd(activeBatch);
-            const estimatedVoin = amount / activePriceUsd;
-
-            try {
-                const response = await fetch(`${API_URL}/api/buy`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Accept": "application/json"
-                    },
-                    body: JSON.stringify({
-                        wallet_address: address,
-                        amount_paid: amount
-                    })
-                });
-
-                const result = await response.json().catch(() => ({}));
-
-                if (response.ok && result.status === "success") {
-                    const voinReceived = Number(result.tokens_received ?? result.voin_amount ?? estimatedVoin);
-                    const salesRank = result.sales_rank ?? result.rank ?? null;
-
-                    const savedEntry = appendWalletHistoryEntry({
-                        wallet: address,
-                        provider: localStorage.getItem(STORAGE_PROVIDER_KEY) || "Wallet",
-                        batch: Number(result.batch) || activeBatch,
-                        pricePerVoinUsd: Number(result.price_per_voin_usd) || activePriceUsd,
-                        amountPaid: amount,
-                        buyResultVoin: voinReceived,
-                        salesRank: salesRank,
-                        status: "Confirmed",
-                        ...ts
-                    });
-
-                    document.getElementById("amountPaid").value = "";
-                    updateEstimatedVoin();
-                    await loadStats();
-
-                    const navAction = await Swal.fire({
-                        ...swalTheme,
-                        title: "Purchase Recorded!",
-                        html: `
-                            <div style="text-align:left;font-size:14px;line-height:1.7;color:#e2e8f0;">
-                                <p><strong>Buy Result:</strong> <span style="color:#34d399;">${savedEntry.buyResultVoin.toLocaleString("en-US", { maximumFractionDigits: 2 })} VOIN</span></p>
-                                <p><strong>Batch &amp; Price:</strong> Batch ${savedEntry.batch} ($${savedEntry.pricePerVoinUsd.toFixed(2)}/VOIN)</p>
-                                <p><strong>Sales Rank:</strong> <span style="color:#67e8f9;">#${savedEntry.rank}</span></p>
-                                <p><strong>Timestamp:</strong> ${savedEntry.fullFormatted}</p>
-                            </div>
-                        `,
-                        icon: "success",
-                        showCancelButton: true,
-                        confirmButtonText: "Open Dashboard",
-                        cancelButtonText: "Close"
-                    });
-
-                    if (navAction.isConfirmed) {
-                        window.location.href = "dashboard.html";
-                    }
-                } else {
-                    const errMsg = result.reason || result.message || "Transaction could not be completed.";
-                    Swal.fire({ ...swalTheme, title: "Transaction Failed", text: errMsg, icon: "error" });
-                }
-            } catch (error) {
-                console.warn("API unavailable, logging local test record:", error);
-                const savedEntry = appendWalletHistoryEntry({
-                    wallet: address,
-                    provider: localStorage.getItem(STORAGE_PROVIDER_KEY) || "Wallet",
-                    batch: activeBatch,
-                    pricePerVoinUsd: activePriceUsd,
-                    amountPaid: amount,
-                    buyResultVoin: estimatedVoin,
-                    salesRank: null,
-                    status: "Local Test Record",
-                    ...ts
-                });
-
-                document.getElementById("amountPaid").value = "";
-                updateEstimatedVoin();
-
-                const navAction = await Swal.fire({
-                    ...swalTheme,
-                    title: "Logged to Wallet History",
-                    html: `
-                        <div style="text-align:left;font-size:14px;line-height:1.7;color:#e2e8f0;">
-                            <p style="color:#fcd34d;font-size:12px;">Backend API not reached; saved to local history for testing.</p>
-                            <p><strong>Buy Result:</strong> <span style="color:#34d399;">${savedEntry.buyResultVoin.toLocaleString("en-US", { maximumFractionDigits: 2 })} VOIN</span></p>
-                            <p><strong>Batch &amp; Price:</strong> Batch ${savedEntry.batch} ($${savedEntry.pricePerVoinUsd.toFixed(2)}/VOIN)</p>
-                            <p><strong>Sales Rank:</strong> <span style="color:#67e8f9;">#${savedEntry.rank}</span></p>
-                            <p><strong>Timestamp:</strong> ${savedEntry.fullFormatted}</p>
-                        </div>
-                    `,
-                    icon: "info",
-                    showCancelButton: true,
-                    confirmButtonText: "Open Dashboard",
-                    cancelButtonText: "Close"
-                });
-
-                if (navAction.isConfirmed) {
-                    window.location.href = "dashboard.html";
-                }
-            } finally {
-                buyBtn.disabled = false;
-            }
         }
 
         // Wallet identity is restored only from the HttpOnly server session cookie.
