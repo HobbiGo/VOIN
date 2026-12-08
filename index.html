@@ -790,6 +790,10 @@
             try {
                 const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
                 const address = accounts && accounts[0] ? accounts[0] : "";
+                const chainId = await window.ethereum.request({ method: "eth_chainId" });
+                if (Number.parseInt(chainId, 16) !== 56) {
+                    throw new Error("Please switch your wallet network to BNB Smart Chain (Chain ID 56), then try again.");
+                }
                 if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
                     throw new Error("The connected wallet did not return a valid EVM address.");
                 }
