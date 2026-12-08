@@ -81,3 +81,23 @@ Sebelum komponen apa pun dinyatakan siap, lakukan sekurang-kurangnya:
 - audit independen sebelum penggunaan pada jaringan produksi.
 
 **Catatan:** README ini menyelaraskan dokumentasi tokenomics dengan draf 6 Desember 2026. Kode kontrak, konfigurasi deployment, test, dan dashboard belum otomatis berubah hanya karena README diperbarui. Semua komponen tersebut perlu dicocokkan dan diuji secara terpisah.
+
+
+## Simulasi presale lokal (tanpa pembayaran nyata)
+
+Repository menyediakan simulator in-memory untuk memeriksa hitungan batch, batas pembelian, pencatatan order fiktif, dan pembagian klaim 40% / 30% / 30%. Simulator ini bukan payment gateway dan bukan implementasi presale on-chain.
+
+Jalankan dengan Node.js:
+
+```bash
+node scripts/presale-simulator.js --self-test
+node scripts/presale-simulator.js --demo
+```
+
+Batasan penting:
+- Semua data hanya tersimpan di memori proses dan hilang saat proses selesai.
+- Gunakan ID pembeli fiktif `SIM-BUYER-...`; jangan masukkan alamat wallet atau data pribadi.
+- Label BNB, USDT, dan USDC hanya simulasi metode pembayaran; tidak ada pembayaran yang diterima.
+- Tidak ada wallet, private key, RPC, payment provider, token transfer, atau transaksi blockchain.
+- Klaim Term hanya mencatat simulasi; tidak memindahkan token.
+- Simulator tidak membuktikan kontrak Solidity, backend, atau sistem pembayaran siap digunakan.
