@@ -181,5 +181,5 @@ class VOINVerificationEngine:
             "atomic_consumption": True,
             "nonce_consumption": True,
             "replay_protection": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
