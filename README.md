@@ -101,6 +101,7 @@ Batasan penting:
 - Tidak ada wallet, private key, RPC, payment provider, token transfer, atau transaksi blockchain.
 - Klaim Term hanya mencatat simulasi; tidak memindahkan token.
 - Presale simulasi harus ditutup dan direkonsiliasi terlebih dahulu; total order, entitlement buyer, dan penjualan batch harus sama.
-- Setelah finalisasi simulasi, pembelian baru ditolak. Timestamp awal distribusi hanyalah input uji, bukan tanggal resmi.
-- Tanggal/trigger claim tiap Term dan definisi resmi awal periode 12 bulan belum ditetapkan; simulator tidak mengarang jadwal tersebut.
+- Setelah finalisasi, pembelian baru ditolak. Distribusi dimulai melalui langkah simulasi terpisah setelah rekonsiliasi.
+- Claim Term 1, 2, dan 3 dicatat secara terpisah dan masing-masing hanya sekali per buyer.
+- Simulator tidak menetapkan tanggal atau jadwal pembukaan Term dan tidak mengukur batas kalender 12 bulan; periode tersebut harus dihitung dari peristiwa awal distribusi resmi yang kelak ditetapkan dalam dokumen final.
 - Simulator tidak membuktikan kontrak Solidity, backend, atau sistem pembayaran siap digunakan.
