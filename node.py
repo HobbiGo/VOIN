@@ -319,16 +319,16 @@ def customer_auth_challenge():
     domain = request.host
     uri = request.host_url.rstrip("/")
     message = (
-        "VOIN CUSTOMER CENTER SIGN-IN\\n"
-        f"Domain: {domain}\\n"
-        f"Address: {wallet}\\n"
-        "Statement: Sign in to VOIN Customer Center. This message does not authorize a transaction, token approval, or transfer.\\n"
-        f"URI: {uri}\\n"
-        "Version: 1\\n"
-        "Chain ID: 56\\n"
-        f"Nonce: {nonce}\\n"
-        f"Issued At: {now.isoformat()}\\n"
-        f"Expiration Time: {expires.isoformat()}\\n"
+        "VOIN CUSTOMER CENTER SIGN-IN\n"
+        f"Domain: {domain}\n"
+        f"Address: {wallet}\n"
+        "Statement: Sign in to VOIN Customer Center. This message does not authorize a transaction, token approval, or transfer.\n"
+        f"URI: {uri}\n"
+        "Version: 1\n"
+        "Chain ID: 56\n"
+        f"Nonce: {nonce}\n"
+        f"Issued At: {now.isoformat()}\n"
+        f"Expiration Time: {expires.isoformat()}\n"
         f"Challenge ID: {challenge_id}"
     )
     try:
