@@ -91,7 +91,7 @@ CREATE OR REPLACE FUNCTION customer_center.consume_wallet_auth_attempt(
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, customer_center
-AS $
+AS $attempt$
 DECLARE
   v_count INTEGER;
 BEGIN
@@ -106,7 +106,7 @@ BEGIN
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count = 1;
 END;
-$;
+$attempt$;
 
 CREATE OR REPLACE FUNCTION customer_center.consume_wallet_auth_challenge(
   p_challenge_id TEXT,
