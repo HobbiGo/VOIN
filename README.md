@@ -124,3 +124,10 @@ node scripts/multichain-quote-simulator.js --self-test
 ```
 
 Kalkulator ini hanya memakai harga aset dan estimasi biaya ilustratif yang dimasukkan secara eksplisit. Ia tidak mengambil harga pasar, menghubungkan wallet, mengirim aset, memakai bridge, menerima pembayaran, memverifikasi settlement, atau membuat entitlement buyer. Hasilnya adalah **quote simulasi saja**, bukan harga final atau transaksi pembelian.
+
+
+## Customer Inbox & Updates (preview)
+
+File [inbox.html](inbox.html) menyediakan preview statis pusat pemberitahuan pelanggan: pengumuman proyek, informasi akun, dan notifikasi keamanan. Pesan di dalamnya adalah data contoh, bukan pesan resmi atau data akun aktif.
+
+Dokumen [CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md](docs/CUSTOMER_INBOX_AND_ACTIVITY_SPEC.md) menjelaskan rancangan Inbox, riwayat pembelian per akun, status verifikasi bertahap, jejak audit, serta batas penggunaan tanda tangan digital. Halaman dashboard dan website utama belum diubah; preview ini belum terhubung ke login, database, wallet, atau transaksi.
