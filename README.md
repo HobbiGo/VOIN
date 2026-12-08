@@ -1,39 +1,83 @@
-# 🌐 VOIN — Native Layer 1 Blockchain (Mainnet)
+# VOIN — Blockchain Project (Development / Testnet)
 
-VOIN adalah jaringan Layer 1 yang dibangun dengan Python, berfokus pada keamanan Post-Quantum Cryptography (PQC) dan ekosistem Web4.
+VOIN adalah proyek blockchain yang sedang dikembangkan dengan fokus pada keamanan, Post-Quantum Cryptography (PQC), dan ekosistem Web4. Repository ini memuat komponen node, dashboard, serta kode pendukung presale untuk kebutuhan pengembangan dan pengujian.
 
-## 🪙 Tokenomics (Total Supply: 260.000.000 VOIN)
+> **Status:** dokumentasi dan implementasi masih dalam tahap pengembangan. Seluruh pengujian transaksi yang dijelaskan di repository ini harus dilakukan pada jaringan **Testnet** menggunakan aset uji. Dokumen ini bukan pengumuman pembukaan penjualan, bukan penawaran investasi, dan tidak menyatakan bahwa Mainnet atau presale telah aktif.
 
-*   **Public Presale (60%):** 156.000.000 VOIN
-*   **Tim & Developer (20%):** 52.000.000 VOIN
-*   **Marketing & Ekosistem (10%):** 26.000.000 VOIN
-*   **Likuiditas (10%):** 26.000.000 VOIN
+## Tokenomics
 
-## 🗓️ Jadwal Presale (Desember 2026 - Desember 2028)
+**Total supply: 260.000.000 VOIN**
 
-Penjualan publik dibagi menjadi **10 Batch** untuk menjaga stabilitas harga dan memberikan kesempatan yang adil bagi komunitas.
+Pembagian token mengikuti draf tokenomics yang disepakati pada **6 Desember 2026**:
 
-*   **Total Batch:** 10
-*   **Kuota Per Batch:** 15.600.000 VOIN (10% dari total alokasi presale)
-*   **Durasi:** Desember 2026 hingga Desember 2028.
+| Alokasi | Persentase | Jumlah |
+|---|---:|---:|
+| Presale | 60% | 156.000.000 VOIN |
+| Likuiditas | 15% | 39.000.000 VOIN |
+| Ekosistem & rewards | 15% | 39.000.000 VOIN |
+| Tim & pengembangan | 10% | 26.000.000 VOIN |
+| **Total** | **100%** | **260.000.000 VOIN** |
 
-### Rincian Batch:
-*   **Batch 1 - 10:** Masing-masing menjual 15.600.000 VOIN.
-*   Jika kuota Batch 1 habis, penjualan akan otomatis beralih ke Batch 2, dan seterusnya hingga Batch 10.
+Alokasi di atas adalah acuan dokumentasi proyek. Penguncian, vesting, distribusi, dan penggunaan setiap alokasi harus dibuktikan melalui implementasi kontrak dan pengujian yang sesuai; tabel ini sendiri bukan bukti bahwa token telah diterbitkan atau dialokasikan on-chain.
 
-## 🚀 Cara Menjalankan Node (Lokal)
+## Rencana pembagian presale — 10 batch
 
-1.  Clone repository ini.
-2.  Install dependensi:
-    ```bash
-    pip install -r requirements.txt
-    pip install flask flask-cors
-    ```
-3.  Jalankan Node:
-    ```bash
-    python node.py
-    ```
-4.  Buka `index.html` di browser untuk melihat dashboard presale.
+Alokasi presale sebesar **156.000.000 VOIN** direncanakan terbagi rata menjadi 10 batch. Setiap batch memiliki kuota **15.600.000 VOIN** (10% dari alokasi presale, atau 6% dari total supply).
 
-## 🔒 Keamanan
-Jaringan ini menggunakan kombinasi validasi transaksi ECDSA (seperti Ethereum) dan ML-DSA (Post-Quantum) untuk memastikan keamanan data pengguna di masa depan.
+| Batch | Kuota | Harga rencana per VOIN |
+|---:|---:|---:|
+| 1 | 15.600.000 VOIN | US$0,01 |
+| 2 | 15.600.000 VOIN | US$0,02 |
+| 3 | 15.600.000 VOIN | US$0,03 |
+| 4 | 15.600.000 VOIN | US$0,04 |
+| 5 | 15.600.000 VOIN | US$0,05 |
+| 6 | 15.600.000 VOIN | US$0,06 |
+| 7 | 15.600.000 VOIN | US$0,07 |
+| 8 | 15.600.000 VOIN | US$0,08 |
+| 9 | 15.600.000 VOIN | US$0,09 |
+| 10 | 15.600.000 VOIN | US$0,10 |
+| **Total** | **156.000.000 VOIN** | — |
+
+Perpindahan batch setelah kuota batch sebelumnya terpenuhi merupakan **aturan yang direncanakan** dan wajib diverifikasi melalui pengujian kontrak. Harga dan kuota di tabel ini adalah parameter draf untuk konsistensi dokumentasi dan simulasi Testnet, bukan harga transaksi Mainnet yang sedang berlaku.
+
+## Parameter dan batasan pengujian
+
+- Target internal untuk kesiapan pengujian teknis: **15 Desember 2026**. Tanggal ini bukan tanggal pembukaan penjualan.
+- Pengujian pembelian, pembayaran, konversi nilai BNB/USD, dan pencatatan transaksi dilakukan di Testnet dengan aset uji atau mock price feed.
+- Nilai BNB/USD untuk pengujian harus dapat dikonfigurasi. Nilai contoh tidak boleh dianggap sebagai harga pasar real-time atau sumber harga produksi.
+- Jangan mengirim dana sungguhan ke kontrak atau alamat yang digunakan dalam pengujian.
+- Alamat treasury adalah alamat penerima yang dikonfigurasi terpisah; alamat treasury bukan alamat kontrak presale.
+- Alamat kontrak hanya dianggap tersedia setelah proses deployment pada jaringan yang dipilih berhasil dan alamatnya diverifikasi melalui transaksi serta explorer jaringan tersebut.
+
+## Menjalankan node lokal
+
+1. Clone repository ini.
+2. Install dependensi Python:
+
+   ```bash
+   pip install -r requirements.txt
+   pip install flask flask-cors
+   ```
+
+3. Jalankan node lokal:
+
+   ```bash
+   python node.py
+   ```
+
+4. Buka `index.html` di browser untuk melihat dashboard pengembangan.
+
+> Menjalankan node lokal atau membuka dashboard tidak dengan sendirinya menghubungkan aplikasi ke blockchain publik, menjalankan konsensus terdistribusi, atau membuktikan bahwa presale on-chain telah aktif.
+
+## Keamanan dan verifikasi
+
+Repository ini mencantumkan penggunaan validasi tanda tangan ECDSA dan ML-DSA sebagai bagian dari arah pengembangan keamanan. Status penerapan, integrasi, dan ketahanan implementasinya tetap harus dibuktikan melalui pengujian teknis dan audit independen.
+
+Sebelum komponen apa pun dinyatakan siap, lakukan sekurang-kurangnya:
+- pengujian unit dan integrasi untuk seluruh alur transaksi;
+- verifikasi chain ID, alamat kontrak, event, dan receipt transaksi;
+- pengujian batas kuota, batch, nilai minimum/maksimum, serta kondisi gagal;
+- pengujian keamanan kontrak dan backend, termasuk kontrol akses dan penanganan transaksi berulang;
+- audit independen sebelum penggunaan pada jaringan produksi.
+
+**Catatan:** README ini menyelaraskan dokumentasi tokenomics dengan draf 6 Desember 2026. Kode kontrak, konfigurasi deployment, test, dan dashboard belum otomatis berubah hanya karena README diperbarui. Semua komponen tersebut perlu dicocokkan dan diuji secara terpisah.
