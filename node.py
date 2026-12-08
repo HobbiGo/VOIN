@@ -18,7 +18,6 @@ from voin import (
     VoinChain,
     canonical_block_message,
 )
-from blockchain.transaction_verifier import BlockchainTransactionVerifier
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 API_TOKEN = (os.getenv("API_TOKEN") or "").strip()
@@ -119,15 +118,7 @@ presale_contract_addr = (
 rpc_url = (os.getenv("BSC_RPC_URL") or MAINNET_RPC_URL).strip()
 treasury_addr = (os.getenv("TREASURY_ADDRESS") or DEFAULT_TREASURY).strip()
 
-verifier = BlockchainTransactionVerifier(
-    rpc_url=rpc_url,
-    presale_contract_address=presale_contract_addr,
-    treasury_address=treasury_addr,
-    expected_chain_id=expected_chain_id,
-)
-
-if not SKIP_ONCHAIN_VERIFICATION and not verifier.presale_contract:
-    print("[WARNING] VOIN_PRESALE_CONTRACT belum diset. Verifikasi on-chain akan gagal!")
+# The legacy Presale purchase path is disabled. Do not initialize an RPC verifier at import time.
 
 _DEV_VALIDATOR_ACCT = None
 _DEV_VALIDATOR_SK = None
