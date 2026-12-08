@@ -26,8 +26,7 @@ This document records the concrete A–D findings and the conditions that must b
 
 ### Still to be specified
 
-- Exact claim-opening dates or objective release conditions for Term 1, Term 2, and Term 3.
-- The formal event and evidence that establish the distribution start and begin the 12-month period.
+- The formal event and evidence that establish the distribution start and begin the 12-month period. No fixed calendar dates or staggered Term releases are required; all three Terms become individually claimable when distribution starts.
 - The process for reconciling purchases, refunds or reversals (if applicable), duplicate records, corrections, and buyer balances before the final ledger is frozen.
 - How early completion is determined and publicly evidenced without reducing any buyer's entitlement.
 
@@ -40,12 +39,12 @@ This document records the concrete A–D findings and the conditions that must b
 
 ### Required resolution
 
-- Treat 40% / 30% / 30% as the approved documentation baseline; do not invent claim dates or release conditions.
+- Treat 40% / 30% / 30% as the approved distribution rule. All three Terms become individually claimable when the formal distribution-start event is recorded; no calendar release schedule is added.
 - Define a reconciliation specification covering total paid, total token entitlement, per-buyer entitlement, already-recorded allocations, corrections, and total available token balance.
-- Define the event that starts the 12-month clock and how early completion works without reducing entitlements.
+- Define and record the event that starts the 12-month clock and how early completion works without reducing entitlements.
 - Do not retrofit the current purchase-time allocation into a new schedule without a migration and compatibility review.
 
-**Status: PARTIALLY SPECIFIED — percentages are agreed; claim triggers, dates, reconciliation and contract implementation remain unresolved.**
+**Status: SPECIFIED AT DOCUMENT LEVEL — 40% / 30% / 30%, separate one-time claims, close/reconciliation before distribution, and a maximum 12-month distribution period are documented. Solidity implementation and security verification remain unresolved.**
 
 ## B. Make Tokenomics and parameters consistent
 
