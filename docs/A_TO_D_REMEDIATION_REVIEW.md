@@ -170,7 +170,7 @@ Commands:
 - `node scripts/presale-simulator.js --self-test`
 - `node scripts/presale-simulator.js --demo`
 
-**Status: ADDED — simulator source has been extended with a close-and-reconciliation gate before claims. Runtime execution has not yet been independently verified in this environment. This does not resolve the Solidity, deployment, payment-security, or production-readiness blockers in A–D.**
+**Status: ADDED — simulator source has a close-and-reconciliation gate before claims. GitHub Actions run 48019583773 completed both the simulator self-test and demo steps successfully. This does not resolve the Solidity, deployment, payment-security, or production-readiness blockers in A–D.**
 
 ## F. Enforce the agreed simulation lifecycle
 
@@ -184,4 +184,4 @@ The local-only simulator now models the minimum agreed order of operations:
 
 The timestamp is a test input only. The simulator does not invent Term opening dates, release conditions, or a formal calendar deadline for the 12-month maximum. Those remain unresolved specification decisions and must not be guessed.
 
-**Status: IMPLEMENTED IN LOCAL SIMULATOR SOURCE — runtime self-test still needs to be run and its output recorded. The Solidity Presale/Vesting contracts remain unchanged.**
+**Status: IMPLEMENTED AND CI-VERIFIED — GitHub Actions run 48019583773 reports the simulator self-test and demo steps completed successfully. The Solidity Presale/Vesting contracts remain unchanged.**
