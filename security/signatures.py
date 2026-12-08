@@ -176,5 +176,5 @@ class VOINSignatureEngine:
                 "BSC",
                 "EVM_COMPATIBLE"
             ],
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
