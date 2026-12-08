@@ -292,5 +292,5 @@ class VOINAuthenticationEngine:
             "digital_signature": True,
             "persistent_storage": True,
             "replay_protection": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
