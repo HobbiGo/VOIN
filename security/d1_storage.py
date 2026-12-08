@@ -811,5 +811,5 @@ class VOIND1StorageEngine:
             ],
             "peer_revocation": True,
             "expiration_validation": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
