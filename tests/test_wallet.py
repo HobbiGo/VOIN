@@ -80,7 +80,7 @@ def test_generate_wallet(wallet):
     assert isinstance(wallet, dict)
     assert "address" in wallet
     assert "private_key" in wallet
-    assert wallet["wallet_type"] == "ETHEREUM"
+    assert wallet["wallet_type"] == "EVM"
     assert wallet["version"] == "1.0.2"
 
 
@@ -227,7 +227,7 @@ def test_wallet_information(wallet):
     info = VOINWalletEngine.get_wallet_info(wallet["address"])
 
     assert info["address"] == wallet["address"]
-    assert info["wallet_type"] == "ETHEREUM"
+    assert info["wallet_type"] == "EVM"
     assert info["address_valid"] is True
     assert info["checksum_valid"] is True
     assert info["private_key_exposed"] is False
@@ -781,7 +781,7 @@ def test_engine_info():
 
     assert info["engine"] == "VOIN Wallet Engine"
     assert info["version"] == "1.0.2"
-    assert info["wallet_type"] == "ETHEREUM"
+    assert info["wallet_type"] == "EVM"
     assert info["address_standard"] == "EIP-55"
     assert info["keystore_standard"] == "Ethereum V3"
     assert info["secure_random_generation"] is True
