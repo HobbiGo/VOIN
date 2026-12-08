@@ -22,6 +22,9 @@ node scripts/presale-simulator.js --demo
 - Maximum simulated amount per synthetic buyer per batch: US$10,000.
 - Orders cannot cross a batch boundary; a new order uses the next batch after the previous batch is exactly full.
 - Each synthetic buyer's recorded entitlement is split into Term 1 40%, Term 2 30%, and Term 3 30%. Integer remainder is assigned to Term 3 so the three amounts sum exactly to the recorded entitlement.
+- Presale simulation must be explicitly closed and reconciled before any simulated claim is allowed.
+- Reconciliation checks that the sum of simulated orders, buyer entitlements, and batch sales is identical; after finalization, new simulated purchases are rejected.
+- The distribution-start timestamp is an explicit test input only. It is not an approved real-world date or evidence that the 12-month clock has started.
 - A simulated Term may be marked only once per buyer.
 
 ## Safety properties
@@ -35,6 +38,6 @@ node scripts/presale-simulator.js --demo
 
 ## Limitations — do not infer production readiness
 
-This simulator does not validate Solidity behavior, real payment settlement, price feeds, exchange rates, refunds, custody, legal compliance, buyer identity, on-chain token reserves, vesting contract funding, or the final claim schedule. It intentionally does not define claim dates because the agreed distribution start and schedule remain to be formally specified.
+This simulator does not validate Solidity behavior, real payment settlement, price feeds, exchange rates, refunds, custody, legal compliance, buyer identity, on-chain token reserves, vesting contract funding, or the final claim schedule. It intentionally does not define claim dates, release conditions, or the formal event that starts the 12-month maximum because those items remain to be specified. The simulator does not enforce a calendar deadline or decide when a Term becomes claimable.
 
 The current Solidity Presale/Vesting implementation and deployment/test scripts remain separate review blockers recorded in `docs/A_TO_D_REMEDIATION_REVIEW.md`. Do not connect this simulator to them or use it to accept funds.
