@@ -31,7 +31,7 @@
     </a>
     <div class="flex items-center gap-2">
       <span class="hidden sm:inline-flex text-xs text-slate-400">Account workspace</span>
-      <button id="customerLogout" type="button" class="btn rounded-xl px-3 py-2 text-xs font-semibold">Sign out</button>
+      <button id="customerLogout" type="button" class="btn rounded-xl px-3 py-2 text-xs font-semibold hidden">Sign out</button>
     </div>
   </div>
 </header>
@@ -149,6 +149,7 @@
   }
 
   const account = session.account;
+  document.getElementById('customerLogout').classList.remove('hidden');
   document.getElementById('accountDisplayName').textContent = account.display_name || 'VOIN Customer';
   document.getElementById('accountStatus').textContent = account.status === 'ACTIVE' ? 'WALLET VERIFIED' : account.status;
   document.getElementById('accountWalletAddress').textContent = account.wallet_address || '';
