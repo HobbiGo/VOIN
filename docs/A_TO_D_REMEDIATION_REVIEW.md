@@ -171,4 +171,18 @@ Commands:
 - `node scripts/presale-simulator.js --self-test`
 - `node scripts/presale-simulator.js --demo`
 
-**Status: ADDED — source reviewed for isolation; runtime execution has not yet been independently verified in this environment. This does not resolve the Solidity, deployment, payment-security, or production-readiness blockers in A–D.**
+**Status: ADDED — simulator source has been extended with a close-and-reconciliation gate before claims. Runtime execution has not yet been independently verified in this environment. This does not resolve the Solidity, deployment, payment-security, or production-readiness blockers in A–D.**
+
+## F. Enforce the agreed simulation lifecycle
+
+The local-only simulator now models the minimum agreed order of operations:
+
+1. Record synthetic purchase orders while the simulation is open.
+2. Close and finalize the simulated Presale with an explicit test-only distribution-start timestamp.
+3. Reconcile the sum of orders, buyer entitlements, and batch sales; finalization fails if the totals differ.
+4. Reject any further simulated purchase after finalization.
+5. Permit simulated Term claims only after close and reconciliation; prevent a second claim of the same Term by the same synthetic buyer.
+
+The timestamp is a test input only. The simulator does not invent Term opening dates, release conditions, or a formal calendar deadline for the 12-month maximum. Those remain unresolved specification decisions and must not be guessed.
+
+**Status: IMPLEMENTED IN LOCAL SIMULATOR SOURCE — runtime self-test still needs to be run and its output recorded. The Solidity Presale/Vesting contracts remain unchanged.**
