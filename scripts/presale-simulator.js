@@ -232,6 +232,7 @@ function runSelfTests() {
   assert.equal(formatVoin(reconciliation.reconciledVoinBaseUnits), "5000");
   assert.throws(() => sim.simulateClaim("SIM-BUYER-ALPHA", 1), /distribusi dimulai/);
   assert.equal(sim.startDistribution().status, "SIMULATED_DISTRIBUTION_STARTED");
+  assert.throws(() => sim.startDistribution(), /sudah dimulai/);
   assert.throws(() => sim.recordSimulatedPurchase({
     buyerId: "SIM-BUYER-GAMMA", paymentMethod: "BNB", usdCents: 2_500,
   }), /sudah ditutup/);
@@ -239,6 +240,8 @@ function runSelfTests() {
   assert.equal(sim.simulateClaim("SIM-BUYER-ALPHA", 1).status,
     "SIMULATED_CLAIM_ONLY_NO_TOKEN_TRANSFER");
   assert.throws(() => sim.simulateClaim("SIM-BUYER-ALPHA", 1), /sudah diklaim/);
+  assert.equal(formatVoin(sim.simulateClaim("SIM-BUYER-ALPHA", 2).voinBaseUnits), "1500");
+  assert.equal(formatVoin(sim.simulateClaim("SIM-BUYER-ALPHA", 3).voinBaseUnits), "1500");
 
   console.log("PASS: purchase calculation, batch pricing, 40/30/30 split,");
   console.log("      close/reconciliation gate, post-close purchase guard, duplicate claims,");
