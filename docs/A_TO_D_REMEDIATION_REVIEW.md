@@ -185,3 +185,43 @@ The local-only simulator now models the minimum agreed order of operations:
 The timestamp is a test input only. The simulator does not invent Term opening dates, release conditions, or a formal calendar deadline for the 12-month maximum. Those remain unresolved specification decisions and must not be guessed.
 
 **Status: IMPLEMENTED AND CI-VERIFIED — GitHub Actions run 48019583773 reports the simulator self-test and demo steps completed successfully. The Solidity Presale/Vesting contracts remain unchanged.**
+
+
+## G. Python CI failure remediation — verified 8 December 2026
+
+### Recorded test history
+
+| GitHub Actions run | Result | Evidence |
+|---|---|---|
+| #663 (initial review) | FAILED | 640 passed, 30 failed, 17 errors. Presale simulator self-test and demo steps completed successfully; failures were in the broader Python suite. |
+| #708 (intermediate remediation) | FAILED | 679 passed, 8 failed. Remaining failures exposed invalid EVM address fixtures, a P2P import-time Presale configuration dependency, and a misleading engine readiness status. |
+| #710 (final remediation verification) | **SUCCESS** | **687 passed, 0 failed, 0 errors** in 26.11 seconds. Presale simulator self-test and demo also completed successfully. |
+
+### Changes included in the remediation branch
+
+- Wallet verification now uses the supported Web3 address-validation API.
+- Local test gateway accepts port `0` for operating-system-assigned ephemeral ports.
+- Challenge validation normalizes uppercase EVM address prefixes.
+- Invalid HTTP limit input is normalized safely.
+- Wallet type assertions match the implementation's `EVM` classification.
+- Invalid wallet and peer address fixtures were corrected; production address validation was not weakened to accommodate malformed fixtures.
+- Reviewed security modules no longer self-report `MAINNET_READY`; they report `READY_FOR_TESTING` instead.
+- Importing `node.py` no longer creates a default persistent database, generates a development validator key, or initializes an unused RPC transaction verifier.
+- The legacy Python Presale purchase endpoint now fails closed with HTTP 503 because its referenced Presale adapter is missing and no reviewed purchase implementation exists. This is an intentional safety boundary, not a working payment integration.
+
+### Exact verification reference
+
+- Repository: `HobbiGo/VOIN`
+- Branch: `fix/ci-python-tests-20261208`
+- Verified commit: `323ce126b4c774f6f70c320a00c0b9760b3efd4a`
+- Pull request: [#4 — fix: remediate VOIN Python CI failures](https://github.com/HobbiGo/VOIN/pull/4) (draft; not merged)
+- GitHub Actions: [VOIN Tests run #710](https://github.com/HobbiGo/VOIN/actions/runs/48021698268)
+- Python test summary: `687 passed in 26.11s`
+- Presale simulator self-test: PASS
+- Presale simulator demo: PASS
+
+### Scope and remaining blockers
+
+This result verifies the Python test suite and the local-only Presale simulator on the recorded commit. It does **not** verify Solidity compilation or contract behavior, Hardhat deployment scripts, real payment processing, wallet safety for real assets, oracle security, token reserve adequacy, Mainnet readiness, or independent smart-contract audit completion. Sections A–D retain their stated implementation/security blockers. No production branch was changed, no PR was merged, and no deployment, wallet connection, payment, or asset transfer was performed.
+
+**Status: PYTHON CI REMEDIATION VERIFIED — 687/687 tests passed on commit `323ce126b4c774f6f70c320a00c0b9760b3efd4a`. Solidity and independent security review remain open.**
