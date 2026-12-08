@@ -49,6 +49,19 @@ This document records the concrete A–D findings and the conditions that must b
 
 ## B. Make Tokenomics and parameters consistent
 
+### Cross-source comparison
+
+The following sources were inspected on this review branch:
+
+| Source | Total supply / allocation | Presale batch prices | Finding |
+|---|---|---|---|
+| Official VOIN website source, `index.html` | 260,000,000 VOIN; Presale 60%, Liquidity 15%, Ecosystem & Rewards 15%, Team & Development 10% | US$0.01 to US$0.10, increasing by US$0.01 | Allocation and displayed price schedule match the approved documentation baseline |
+| `README.md` | Same 260,000,000 VOIN and 60/15/15/10 allocation | Ten equal batches of 15,600,000 VOIN at US$0.01–US$0.10 | Matches the website |
+| `voinpresale.sol` | Ten batches, each 15,600,000 VOIN | Constructor initializes batch prices as 1-cent increments from US$0.01 to US$0.10 | Batch quantity and price progression match the website and README |
+| `scripts/deploy.js` | No independent allocation ledger | Contains a conflicting price array from US$0.01 to US$0.04 with irregular increments | Does not match the website, README, or current Presale contract interface |
+| `tests/VOINPresale.test.js` | Test setup assumes 156,000,000 VOIN for Presale | Repeats the conflicting US$0.01–US$0.04 price array | Test assumptions are stale and the suite also targets mismatched contract names/interfaces |
+| `contract_config.js` | Declares total supply 260,000,000 and Presale allocation 156,000,000 | Does not declare a canonical ten-batch price table | Incomplete as a shared parameter source; its ABI declarations also need separate interface verification |
+
 ### Confirmed documentation baseline
 
 Total supply: **260,000,000 VOIN**.
@@ -61,25 +74,26 @@ Total supply: **260,000,000 VOIN**.
 | Team & development | 10% | 26,000,000 |
 | **Total** | **100%** | **260,000,000** |
 
-If the full 156,000,000 VOIN Presale allocation is ultimately confirmed as the buyer entitlement pool, the corresponding illustrative Term totals are 62,400,000 VOIN (40%), 46,800,000 VOIN (30%), and 46,800,000 VOIN (30%). These are arithmetic projections, not proof that the contract currently reserves or holds those balances. Final buyer-level amounts must be calculated from the reconciled ledger.
+The Presale allocation is described as ten equal batches of 15,600,000 VOIN. The website, README, and current Solidity constructor use prices from US$0.01 through US$0.10 in US$0.01 increments.
 
-The README also describes ten equal Presale batches of 15,600,000 VOIN each, with planned prices from US$0.01 through US$0.10 in US$0.01 increments.
+The 40% / 30% / 30% claim split is a separate distribution rule and is recorded in section A. It must not be confused with the 60% Presale allocation of total token supply.
 
-### Inconsistencies found
+### Inconsistencies and limits
 
-1. `voinpresale.sol` initializes prices as `i * 1e16`, which corresponds to US$0.01, US$0.02, … US$0.10.
-2. `scripts/deploy.js` and `tests/VOINPresale.test.js` instead define a different ten-price array: US$0.01, 0.012, 0.015, 0.018, 0.02, 0.024, 0.028, 0.032, 0.036, 0.04. The reviewed Presale constructor does not accept that array.
-3. `contract_config.js` exposes the single global vesting ABI, not a three-Term schedule or finalization/reconciliation status.
-4. `vointoken.sol` mints the full maximum supply to the initial treasury. The README allocation table is not, by itself, proof that the 60/15/15/10 allocations have been separately reserved or enforced on-chain.
+1. `scripts/deploy.js` and `tests/VOINPresale.test.js` contain a different ten-price array (US$0.01, 0.012, 0.015, 0.018, 0.02, 0.024, 0.028, 0.032, 0.036, 0.04). This conflicts with the website, README, and current contract constructor.
+2. `contract_config.js` records the supply and Presale quota but has no explicit canonical batch-price table. Its ABI declarations must not be treated as proof that the listed methods exist in the current Solidity contracts.
+3. `vointoken.sol` mints the full maximum supply to the initial treasury. The README and website allocation table do not prove that the 60/15/15/10 allocations have been separately reserved, locked, or enforced on-chain.
+4. The current contract records buyer allocations at purchase time and the Vesting contract uses one global linear schedule. Neither implements the agreed three-Term distribution rule from section A.
 
 ### Required resolution
 
-- Maintain one approved source of truth for total supply, allocation, batch quota, batch price, and the three-Term split.
-- Record the exact source and approval status for every parameter.
-- Do not silently choose between the conflicting batch price arrays.
-- Treat the allocation table and illustrative Term totals as documentation until independently reconciled against actual token balances and contract restrictions.
+- Keep the website and README allocation baseline at 60% / 15% / 15% / 10%, totaling 260,000,000 VOIN.
+- Keep the documented Presale plan at ten equal quotas of 15,600,000 VOIN and the website's US$0.01–US$0.10 one-cent progression as the reviewed documentation baseline.
+- Mark the deployment script and test price arrays as conflicting; do not treat them as approved parameters or use them as evidence of a working implementation.
+- Treat `contract_config.js` as incomplete until its data and ABI are reconciled against the actual source interfaces in a separate, controlled review.
+- Treat allocation figures as documentation until independently reconciled against token balances, custody controls, and enforceable contract restrictions.
 
-**Status: PARTIALLY DOCUMENTED — Term percentages are recorded; batch pricing and on-chain allocation evidence still need reconciliation.**
+**Status: DOCUMENTATION BASELINE MATCHES — website and README agree on allocations and batch prices; deployment/test files and shared config remain inconsistent or incomplete. No contract, deployment, wallet, payment, or live presale logic was changed.**
 
 ## C. Make tests test the actual contracts
 
