@@ -458,7 +458,9 @@ def customer_auth_session():
             resolved = _resolve_customer_account(connection, raw_token)
         if not resolved:
             return _customer_cookie_response({"ok": True, "authenticated": False}, clear=bool(raw_token))
-        return jsonify({"ok": True, "authenticated": True, "account": resolved[0]})
+        response = jsonify({"ok": True, "authenticated": True, "account": resolved[0]})
+        response.headers["Cache-Control"] = "no-store"
+        return response
     except Exception:
         app.logger.exception("Customer session lookup failed")
         return jsonify({"ok": False, "error": "Customer session is temporarily unavailable"}), 503
@@ -491,7 +493,9 @@ def customer_center_me():
             resolved = _resolve_customer_account(connection, raw_token)
         if not resolved:
             return _customer_cookie_response({"ok": False, "error": "Authentication required"}, 401, clear=bool(raw_token))
-        return jsonify({"ok": True, "account": resolved[0]})
+        response = jsonify({"ok": True, "account": resolved[0]})
+        response.headers["Cache-Control"] = "no-store"
+        return response
     except Exception:
         app.logger.exception("Customer profile lookup failed")
         return jsonify({"ok": False, "error": "Customer profile is temporarily unavailable"}), 503
