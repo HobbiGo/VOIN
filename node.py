@@ -237,6 +237,9 @@ def _customer_origin_allowed():
     parsed = urlsplit(origin)
     if not parsed.scheme or not parsed.netloc:
         return False
+    expected_scheme = "https" if CUSTOMER_SESSION_SECURE else request.scheme
+    if parsed.scheme.lower() != expected_scheme.lower():
+        return False
     configured = {
         item.strip().rstrip("/")
         for item in (os.getenv("CUSTOMER_AUTH_ALLOWED_ORIGINS") or "").split(",")
@@ -250,6 +253,8 @@ def _customer_origin_allowed():
 def _customer_cookie_response(payload, status=200, clear=False):
     response = jsonify(payload)
     response.status_code = status
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     if clear:
         response.delete_cookie(
             CUSTOMER_SESSION_COOKIE,
@@ -428,6 +433,8 @@ def customer_auth_verify():
             ).fetchone()
 
         response = jsonify({"ok": True, "authenticated": True, "account": _customer_account_payload(profile)})
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
         response.set_cookie(
             CUSTOMER_SESSION_COOKIE,
             raw_token,
