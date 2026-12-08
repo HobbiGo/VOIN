@@ -464,7 +464,7 @@ def test_network_event_details_persistence(storage, peer):
 def test_get_unknown_peer(storage):
 
     result = storage.get_network_peer(
-        "unknown-peer"
+        "0x9999999999999999999999999999999999999999"
     )
 
     assert result is None
@@ -473,7 +473,7 @@ def test_get_unknown_peer(storage):
 def test_revoke_unknown_peer(storage):
 
     result = storage.revoke_network_peer(
-        "unknown-peer"
+        "0x9999999999999999999999999999999999999999"
     )
 
     assert result is False
