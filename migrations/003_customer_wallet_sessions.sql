@@ -189,6 +189,9 @@ END;
 $$;
 
 -- Auth tables are not directly accessible to the application role.
+-- The table owner runs the SECURITY DEFINER account-provisioning function.
+-- The API role remains subject to the existing account RLS policies and has no direct write grants.
+ALTER TABLE customer_center.customer_accounts NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE customer_center.wallet_auth_challenges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE customer_center.customer_sessions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON customer_center.wallet_auth_challenges,
