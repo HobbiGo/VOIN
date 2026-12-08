@@ -367,5 +367,5 @@ class VOIND1RateLimitEngine:
             "max_attempts": self.max_attempts,
             "window_seconds": self.window_seconds,
             "cooldown_seconds": self.cooldown_seconds,
-            "status": "MAINNET_READY",
+            "status": "READY_FOR_TESTING",
         }

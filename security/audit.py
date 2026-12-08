@@ -536,5 +536,5 @@ class VOINAuditEngine:
             "persistent_storage": "SQLite",
             "private_key_storage": False,
 
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }

@@ -350,5 +350,5 @@ class VOINTransactionSecurity:
             "integrity_verification": True,
             "idempotency_protection": True,
             "transaction_status_management": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }

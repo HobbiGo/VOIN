@@ -61,5 +61,5 @@ def engine_info() -> dict:
         "chain_id": DEFAULT_CHAIN_ID,
         "network": DEFAULT_NETWORK,
         "modules": list(_SUBMODULES),
-        "status": "MAINNET_READY",
+        "status": "READY_FOR_TESTING",
     }

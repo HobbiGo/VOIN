@@ -81,3 +81,33 @@ Sebelum komponen apa pun dinyatakan siap, lakukan sekurang-kurangnya:
 - audit independen sebelum penggunaan pada jaringan produksi.
 
 **Catatan:** README ini menyelaraskan dokumentasi tokenomics dengan draf 6 Desember 2026. Kode kontrak, konfigurasi deployment, test, dan dashboard belum otomatis berubah hanya karena README diperbarui. Semua komponen tersebut perlu dicocokkan dan diuji secara terpisah.
+
+
+## Spesifikasi kontrak Presale
+
+Dokumen [PRESALE_CONTRACT_SPEC.md](docs/PRESALE_CONTRACT_SPEC.md) merangkum lifecycle penutupan penjualan, rekonsiliasi, finalisasi ledger buyer, awal distribusi, dan claim 3 Term 40% / 30% / 30%. Dokumen tersebut adalah spesifikasi review, bukan bukti bahwa kontrak Solidity saat ini sudah menerapkan aturan tersebut.
+
+Kontrak Solidity yang ada masih memiliki blocker penting pada rekonsiliasi, vesting 3 Term, valuasi pembayaran, oracle harga, dan pembuktian cadangan token. Karena itu, kontrak tersebut belum boleh dianggap siap produksi atau digunakan menerima dana.
+
+## Simulasi presale lokal (tanpa pembayaran nyata)
+
+Repository menyediakan simulator in-memory untuk memeriksa hitungan batch, batas pembelian, pencatatan order fiktif, dan pembagian klaim 40% / 30% / 30%. Simulator ini bukan payment gateway dan bukan implementasi presale on-chain.
+
+Jalankan dengan Node.js:
+
+```bash
+node scripts/presale-simulator.js --self-test
+node scripts/presale-simulator.js --demo
+```
+
+Batasan penting:
+- Semua data hanya tersimpan di memori proses dan hilang saat proses selesai.
+- Gunakan ID pembeli fiktif `SIM-BUYER-...`; jangan masukkan alamat wallet atau data pribadi.
+- Label BNB, USDT, dan USDC hanya simulasi metode pembayaran; tidak ada pembayaran yang diterima.
+- Tidak ada wallet, private key, RPC, payment provider, token transfer, atau transaksi blockchain.
+- Klaim Term hanya mencatat simulasi; tidak memindahkan token.
+- Presale simulasi harus ditutup dan direkonsiliasi terlebih dahulu; total order, entitlement buyer, dan penjualan batch harus sama.
+- Setelah finalisasi, pembelian baru ditolak. Distribusi dimulai melalui langkah simulasi terpisah setelah rekonsiliasi.
+- Claim Term 1, 2, dan 3 dicatat secara terpisah dan masing-masing hanya sekali per buyer.
+- Simulator tidak menetapkan tanggal atau jadwal pembukaan Term dan tidak mengukur batas kalender 12 bulan; periode tersebut harus dihitung dari peristiwa awal distribusi resmi yang kelak ditetapkan dalam dokumen final.
+- Simulator tidak membuktikan kontrak Solidity, backend, atau sistem pembayaran siap digunakan.

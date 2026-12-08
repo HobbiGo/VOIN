@@ -260,5 +260,5 @@ class VOINThreatDetectionEngine:
             "event_history": True,
             "alert_generation": True,
             "thread_safe": True,
-            "status": "MAINNET_READY",
+            "status": "READY_FOR_TESTING",
         }

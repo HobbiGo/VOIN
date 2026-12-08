@@ -10,7 +10,7 @@ from eth_account.messages import encode_defunct
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 
-from presale_contract import VOINPresaleContract
+from presale_contract import BATCH_PRICES_USD, BATCH_VOIN_ALLOCATION, TOTAL_BATCHES
 from security.pqc_signer import generate_keypair, sign as pqc_sign
 from voin import (
     REQUIRED_TX_FIELDS,
@@ -18,12 +18,11 @@ from voin import (
     VoinChain,
     canonical_block_message,
 )
-from blockchain.transaction_verifier import BlockchainTransactionVerifier
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 API_TOKEN = (os.getenv("API_TOKEN") or "").strip()
 
-DB_PATH = os.getenv("VOIN_DB_PATH", os.path.join(BASE_DIR, "voin.db"))
+DB_PATH = os.getenv("VOIN_DB_PATH", os.path.join(BASE_DIR, "voin.db") if __name__ == "__main__" else ":memory:")
 SKIP_ONCHAIN_VERIFICATION = os.getenv("SKIP_ONCHAIN_VERIFICATION", "false").lower() == "true"
 
 MAINNET_RPC_URL = "https://bsc-dataseed.binance.org/"
@@ -83,7 +82,8 @@ class BlockchainState:
 
 
 presale_state = BlockchainState()
-presale_contract = VOINPresaleContract(presale_state)
+TOTAL_SUPPLY_VOIN = 260_000_000.0
+PRESALE_ALLOCATION_VOIN = BATCH_VOIN_ALLOCATION * TOTAL_BATCHES
 
 
 # ============================================================
@@ -118,19 +118,11 @@ presale_contract_addr = (
 rpc_url = (os.getenv("BSC_RPC_URL") or MAINNET_RPC_URL).strip()
 treasury_addr = (os.getenv("TREASURY_ADDRESS") or DEFAULT_TREASURY).strip()
 
-verifier = BlockchainTransactionVerifier(
-    rpc_url=rpc_url,
-    presale_contract_address=presale_contract_addr,
-    treasury_address=treasury_addr,
-    expected_chain_id=expected_chain_id,
-)
-
-if not SKIP_ONCHAIN_VERIFICATION and not verifier.presale_contract:
-    print("[WARNING] VOIN_PRESALE_CONTRACT belum diset. Verifikasi on-chain akan gagal!")
+# The legacy Presale purchase path is disabled. Do not initialize an RPC verifier at import time.
 
 _DEV_VALIDATOR_ACCT = None
 _DEV_VALIDATOR_SK = None
-if not chain.validators:
+if __name__ == "__main__" and not chain.validators:
     _dev_acct = Account.create()
     try:
         _dev_pk, _dev_sk = generate_keypair()
@@ -221,69 +213,24 @@ def serve_static(filename):
 def get_stats():
     with LOCK:
         return jsonify({
-            "total_supply": presale_contract.total_supply,
-            "presale_allocation": presale_contract.presale_allocation,
+            "total_supply": TOTAL_SUPPLY_VOIN,
+            "presale_allocation": PRESALE_ALLOCATION_VOIN,
             "tokens_sold": presale_state.presale_sold,
-            "tokens_remaining": max(0, presale_contract.presale_allocation - presale_state.presale_sold),
-            "current_batch": presale_contract.current_batch,
+            "tokens_remaining": max(0, PRESALE_ALLOCATION_VOIN - presale_state.presale_sold),
+            "current_batch": presale_state.current_batch,
             "batch_details": dict(presale_state.batch_sold),
-            "batch_prices_usd": dict(presale_contract.batch_prices_usd),
+            "batch_prices_usd": dict(BATCH_PRICES_USD),
         })
 
 
 @app.route("/api/buy", methods=["POST"])
 def buy_presale():
-    if not _is_authorized():
-        return jsonify({"status": "error", "message": "Unauthorized"}), 401
-
-    data = request.get_json(silent=True) or {}
-    buyer_address = str(data.get("wallet_address", "")).strip()
-    tx_hash = str(data.get("tx_hash", "")).strip().lower()
-
-    try:
-        claimed_amount = float(data.get("amount_paid", 0))
-    except (TypeError, ValueError):
-        claimed_amount = 0.0
-
-    if not buyer_address:
-        return jsonify({"status": "error", "message": "Wallet address required"}), 400
-
-    amount_to_process = claimed_amount
-
-    if not SKIP_ONCHAIN_VERIFICATION:
-        if not tx_hash:
-            return jsonify({"status": "error", "message": "tx_hash BSC wajib dikirim."}), 400
-
-        with LOCK:
-            if tx_hash in presale_state.processed_txs:
-                return jsonify({"status": "error", "reason": "Transaksi ini sudah pernah diklaim."}), 400
-
-        print(f"[VERIFIER] Memeriksa tx {tx_hash} untuk {buyer_address}...")
-        res = verifier.verify_presale_transaction(tx_hash=tx_hash, expected_buyer=buyer_address)
-
-        if not res.valid:
-            return jsonify({"status": "error", "reason": f"Verifikasi Gagal: {res.reason}"}), 400
-
-        usd_wei = getattr(res, "usd_value_wei", None)
-        if usd_wei is None:
-            return jsonify({"status": "error", "reason": "Verifikasi Gagal: nilai USD tidak tersedia."}), 400
-
-        amount_to_process = float(usd_wei) / 1e18
-        print(f"[VERIFIER] Sukses! Pembayaran valid: ${amount_to_process}")
-
-    with LOCK:
-        if not SKIP_ONCHAIN_VERIFICATION and tx_hash in presale_state.processed_txs:
-            return jsonify({"status": "error", "reason": "Transaksi ini sudah pernah diklaim."}), 400
-
-        result = presale_contract.buy_tokens(buyer_address, amount_to_process)
-
-        if isinstance(result, dict) and result.get("status") == "success":
-            if not SKIP_ONCHAIN_VERIFICATION and tx_hash:
-                presale_state.processed_txs.add(tx_hash)
-            result["verified_tx_hash"] = tx_hash if not SKIP_ONCHAIN_VERIFICATION else "bypassed"
-            return jsonify(result), 200
-
-    return jsonify(result if isinstance(result, dict) else {"status": "error", "reason": "Purchase failed"}), 400
+    # Fail closed: the legacy Python Presale adapter is absent and must not
+    # accept claimed payments or simulate token delivery.
+    return jsonify({
+        "status": "disabled",
+        "message": "Presale purchase endpoint is disabled pending an independently reviewed implementation."
+    }), 503
 
 
 # ---------- BLOCKCHAIN L1 API ----------

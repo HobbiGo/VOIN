@@ -124,5 +124,5 @@ class VOINNonceEngine:
             "atomic_consumption": True,
             "replay_protection": True,
             "restart_protection": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }

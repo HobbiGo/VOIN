@@ -1044,5 +1044,5 @@ class VOINStorageEngine:
             "private_key_storage": False,
 
             "backward_compatibility": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }

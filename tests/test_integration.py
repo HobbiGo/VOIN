@@ -99,7 +99,7 @@ def test_legacy_wallet_authentication(
     security_integration
 ):
 
-    wallet_address = "0x1234567890abcdef"
+    wallet_address = "0x1234567890abcdef1234567890abcdef12345678"
     challenge = "test-challenge"
     signature = "test-signature"
     nonce = "test-nonce"

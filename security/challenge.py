@@ -67,7 +67,7 @@ class VOINChallengeEngine:
         if not cleaned:
             raise ValueError("Invalid wallet address")
 
-        if not _EVM_ADDRESS_RE.match(cleaned):
+        if not _EVM_ADDRESS_RE.match(cleaned) and not (cleaned[:2].lower() == "0x" and _EVM_ADDRESS_RE.match("0x" + cleaned[2:])):
             raise ValueError("Invalid EVM wallet address format")
 
         normalized = cleaned.lower()
@@ -272,5 +272,5 @@ class VOINChallengeEngine:
             "wallet_ownership_validation": True,
             "atomic_consumption": True,
             "replay_protection": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }

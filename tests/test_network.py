@@ -230,7 +230,7 @@ def test_revoke_peer(engine, peer_id, endpoint):
 def test_revoke_unknown_peer(engine):
 
     result = engine.revoke_peer(
-        "unknown-peer"
+        "0x9999999999999999999999999999999999999999"
     )
 
     assert result["success"] is False
@@ -289,7 +289,7 @@ def test_is_trusted_peer(engine, peer_id, endpoint):
 def test_unknown_peer_is_not_trusted(engine):
 
     assert engine.is_trusted_peer(
-        "unknown-peer"
+        "0x9999999999999999999999999999999999999999"
     ) is False
 
 
@@ -314,7 +314,7 @@ def test_get_peer(engine, peer_id, endpoint):
 
 def test_get_unknown_peer(engine):
 
-    assert engine.get_peer("unknown-peer") is None
+    assert engine.get_peer("0x9999999999999999999999999999999999999999") is None
 
 
 def test_list_peers(engine, peer_id, endpoint):
