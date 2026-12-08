@@ -100,4 +100,7 @@ Batasan penting:
 - Label BNB, USDT, dan USDC hanya simulasi metode pembayaran; tidak ada pembayaran yang diterima.
 - Tidak ada wallet, private key, RPC, payment provider, token transfer, atau transaksi blockchain.
 - Klaim Term hanya mencatat simulasi; tidak memindahkan token.
+- Presale simulasi harus ditutup dan direkonsiliasi terlebih dahulu; total order, entitlement buyer, dan penjualan batch harus sama.
+- Setelah finalisasi simulasi, pembelian baru ditolak. Timestamp awal distribusi hanyalah input uji, bukan tanggal resmi.
+- Tanggal/trigger claim tiap Term dan definisi resmi awal periode 12 bulan belum ditetapkan; simulator tidak mengarang jadwal tersebut.
 - Simulator tidak membuktikan kontrak Solidity, backend, atau sistem pembayaran siap digunakan.
