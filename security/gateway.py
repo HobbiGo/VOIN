@@ -158,5 +158,5 @@ class VOINSecurityGateway:
             "rate_limiting": True,
             "host": self.http_server.host,
             "port": self.http_server.port,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
