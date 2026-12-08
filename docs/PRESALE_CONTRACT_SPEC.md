@@ -16,7 +16,7 @@
 - The three Terms together must equal exactly 100% of the buyer's reconciled entitlement. Any integer rounding remainder must be assigned deterministically and transparently without reducing the total entitlement.
 - The complete distribution period must not exceed 12 months from the formally recorded distribution-start event. Earlier completion is allowed only if all required conditions are met and every buyer entitlement remains available.
 - The 40% / 30% / 30% percentages must not be changed unilaterally.
-- This specification does not set calendar dates or staggered Term release dates.
+- No fixed calendar dates or staggered Term release dates are required. Once the formal distribution-start event is recorded, all three Terms become individually claimable; buyers may claim them separately in any order.
 
 ## Required contract lifecycle
 
@@ -25,7 +25,7 @@
 3. **Reconciliation:** calculate and verify the final paid-order ledger, per-buyer entitlements, batch totals, refunds/reversals if applicable, and total buyer liability. The reconciled totals must match the independently checked token reserve.
 4. **Finalization:** freeze the reconciled buyer ledger. Corrections after finalization must use a separately specified, auditable correction process; they must not silently overwrite buyer balances.
 5. **Distribution start:** record one formal start event and timestamp. This event starts the maximum 12-month period. It must occur only after successful reconciliation and reserve verification.
-6. **Claims:** each buyer may claim each of the three Terms no more than once. Claims must use the frozen entitlement and preserve the exact aggregate 100% entitlement. This document does not invent the opening dates or release conditions for individual Terms; those must be approved and published before any sale is offered.
+6. **Claims:** from the distribution-start event, each buyer may claim each of the three Terms separately, in any order, and no more than once per Term. Term 1 is 40%, Term 2 is 30%, and Term 3 is 30%. Claims must use the frozen entitlement and preserve the exact aggregate 100% entitlement. No additional staggered dates are introduced.
 7. **Completion:** record evidence that all three Terms are complete within the maximum period. Unclaimed balances must remain attributable and reconcilable; expiry must not silently confiscate them.
 
 ## Mandatory security and accounting requirements before Solidity implementation
@@ -35,6 +35,7 @@
 - Purchase accounting must follow confirmed payment settlement and safely handle fee-on-transfer or non-standard tokens, or explicitly reject them.
 - Treasury receipts, refunds/reversals, purchase events, and the final reconciliation ledger must be auditable.
 - The contract must prove that the Vesting/claim reserve is funded for the full reconciled buyer liability before distribution starts.
+- All three claim Terms must be available no later than distribution start, so the project does not create a discretionary schedule after buyers have purchased.
 - Allocation custody for Presale, liquidity, ecosystem/rewards, and team/development must be reconciled against actual token balances and enforceable controls. A README allocation table is not on-chain proof.
 - Access control, pausing, ownership transfer, emergency behavior, reentrancy, arithmetic, token compatibility, and claim accounting require automated tests and independent smart-contract security review.
 - Deployment scripts, ABI/configuration, tests, and Solidity interfaces must match exactly.
