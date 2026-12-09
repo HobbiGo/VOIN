@@ -12,12 +12,12 @@ Features:
 - Basic HTTP security headers
 """
 
+from security.network_context import get_network_context
+
+
 import json
 from urllib.parse import parse_qs
 from wsgiref.simple_server import make_server
-
-DEFAULT_CHAIN_ID = 56
-
 
 class VOINSecurityHTTPServer:
 
@@ -214,7 +214,7 @@ class VOINSecurityHTTPServer:
         return {
             "engine": "VOIN Security HTTP Server",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "wsgi_support": True,
             "json_response": True,
             "api_integration": True,
