@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 DEFAULT_TREASURY_ADDRESS = os.getenv("TREASURY_ADDRESS", "").strip()
-DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "https://data-seed-prebsc-1-s1.binance.org:8545/")
+DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "https://bsc-dataseed.binance.org/")
 
 # Jadwal presale: 1 Desember 2026 00:00:00 UTC s/d 31 Desember 2028 23:59:59 UTC
 PRESALE_START_TIMESTAMP = 1796083200
@@ -64,6 +64,10 @@ def normalize_address(addr: Optional[str]) -> str:
         return ""
     cleaned = addr.strip()
     if not cleaned.startswith("0x") or len(cleaned) != 42:
+        return ""
+    try:
+        int(cleaned[2:], 16)
+    except ValueError:
         return ""
     return cleaned.lower()
 
