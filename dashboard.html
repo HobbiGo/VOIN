@@ -377,7 +377,7 @@
 
     <script>
         const VOIN_CFG = typeof window.VOIN_PRESALE_CONFIG !== "undefined" ? window.VOIN_PRESALE_CONFIG : null;
-        const CONFIGURED_API_URL = "";
+        const CONFIGURED_API_URL = window.VOIN_API_BASE_URL || VOIN_CFG?.apiBaseUrl || "";
         const API_URL = (CONFIGURED_API_URL || window.location.origin).replace(/\/+$/, "");
 
         const RECEIVING_WALLET_ADDRESS = VOIN_CFG?.treasuryAddress || "Not configured (Testnet)";
