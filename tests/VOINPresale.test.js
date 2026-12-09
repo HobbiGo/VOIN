@@ -1,5 +1,5 @@
 const { expect } = require("chai");
-const { ethers } = require("hardhat");
+const { ethers, network } = require("hardhat");
 const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("VOIN security suite", function () {
@@ -13,6 +13,7 @@ describe("VOIN security suite", function () {
   let token, vesting, presale, bnbFeed, paymentFeed, paymentToken;
 
   beforeEach(async function () {
+    await network.provider.send("hardhat_reset");
     [owner, nextOwner, buyer, treasury] = await ethers.getSigners();
 
     const Token = await ethers.getContractFactory("VoinToken");
