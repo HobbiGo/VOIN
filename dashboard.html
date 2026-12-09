@@ -330,13 +330,13 @@
             <h3 class="font-display text-lg sm:text-xl font-bold text-white">Investor Wallet Connection</h3>
             <p id="selectedProviderHint" class="text-xs sm:text-sm text-slate-300 mt-1 mb-4">Connect the customer wallet that you control. The wallet app must approve the connection; entering an address is not supported.</p>
             <button type="button" onclick="connectInvestorWallet()" class="w-full btn-primary-voin py-3 rounded-xl text-xs sm:text-sm font-bold text-white cursor-pointer">Connect Browser Wallet</button>
-            <p class="text-xs text-slate-400 mt-3">On mobile, open this page inside your wallet app browser. A normal browser without an injected wallet provider cannot connect.</p>
+            <p class="text-xs text-slate-400 mt-3">Chrome does not provide a wallet connection by itself. This preview currently supports injected wallet providers; open the page in your wallet app browser or use a browser with a compatible wallet extension. A typed address cannot authenticate a wallet.</p>
         </div>
     </div>
 
     <script>
         const VOIN_CFG = typeof window.VOIN_PRESALE_CONFIG !== "undefined" ? window.VOIN_PRESALE_CONFIG : null;
-        const CONFIGURED_API_URL = "";
+        const CONFIGURED_API_URL = (window.VOIN_API_BASE_URL || "").trim();
         const API_URL = (CONFIGURED_API_URL || window.location.origin).replace(/\/+$/, "");
 
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
@@ -387,7 +387,7 @@
 
         async function apiRequest(path, options = {}) {
             const response = await fetch(`${API_URL}${path}`, {
-                credentials: "same-origin",
+                credentials: "include",
                 ...options,
                 headers: { "Accept": "application/json", ...(options.headers || {}) }
             });
@@ -447,9 +447,13 @@
 
         function getInjectedWalletProvider() {
             const injected = window.ethereum;
-            if (injected && typeof injected.request === "function") return injected;
             const providers = injected && Array.isArray(injected.providers) ? injected.providers : [];
-            return providers.find((item) => item && typeof item.request === "function") || null;
+            const candidates = [...providers, injected].filter(
+                (item, index, all) => item && typeof item.request === "function" && all.indexOf(item) === index
+            );
+            return candidates.find((item) =>
+                item.isMetaMask || item.isTrust || item.isCoinbaseWallet || item.isBinance
+            ) || candidates[0] || null;
         }
 
         function openWalletModal() {
