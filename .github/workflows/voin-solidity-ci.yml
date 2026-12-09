@@ -8,9 +8,14 @@ on:
     branches:
       - feature/voin-presale-security-fix
 
+# CI only needs to read the repository contents.
+permissions:
+  contents: read
+
 jobs:
   contracts:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
