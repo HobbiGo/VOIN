@@ -40,7 +40,7 @@ def security_event():
     return {
         "id": 1,
         "event_type": "REPLAY_ATTEMPT",
-        "wallet_address": "0x1234567890abcdef",
+        "wallet_address": "0x1234567890abcdef1234567890abcdef12345678",
         "reference_id": "challenge-001"
     }
 
@@ -90,7 +90,7 @@ def test_process_security_event(
     assert alert["risk_level"] == "HIGH"
     assert alert["status"] == "OPEN"
     assert alert["wallet_address"] == (
-        "0x1234567890abcdef"
+        "0x1234567890abcdef1234567890abcdef12345678"
     )
 
 
@@ -155,14 +155,14 @@ def test_alert_filtering(alert_engine):
     alert_engine.process_event({
         "id": 1,
         "event_type": "REPLAY_ATTEMPT",
-        "wallet_address": "0x111",
+        "wallet_address": "0x1111111111111111111111111111111111111111",
         "reference_id": "ref-001"
     })
 
     alert_engine.process_event({
         "id": 2,
         "event_type": "UNAUTHORIZED_ACCESS",
-        "wallet_address": "0x222",
+        "wallet_address": "0x2222222222222222222222222222222222222222",
         "reference_id": "ref-002"
     })
 
@@ -183,14 +183,14 @@ def test_alert_summary(alert_engine):
     alert_engine.process_event({
         "id": 1,
         "event_type": "REPLAY_ATTEMPT",
-        "wallet_address": "0x111",
+        "wallet_address": "0x1111111111111111111111111111111111111111",
         "reference_id": "ref-001"
     })
 
     alert_engine.process_event({
         "id": 2,
         "event_type": "UNAUTHORIZED_ACCESS",
-        "wallet_address": "0x222",
+        "wallet_address": "0x2222222222222222222222222222222222222222",
         "reference_id": "ref-002"
     })
 
@@ -206,7 +206,7 @@ def test_scan_security_events(storage, alert_engine):
 
     storage.log_event(
         "REPLAY_ATTEMPT",
-        "0x1234567890abcdef",
+        "0x1234567890abcdef1234567890abcdef12345678",
         "challenge-001"
     )
 
