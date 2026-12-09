@@ -190,5 +190,5 @@ class VOINSecurityAPIIntegration:
             "challenge_id_verification": True,
             "persistent_nonce_compatibility": True,
             "security_integration": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
