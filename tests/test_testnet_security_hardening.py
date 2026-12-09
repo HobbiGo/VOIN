@@ -66,3 +66,17 @@ def test_verifier_rejects_mainnet_chain_id_before_rpc():
 def test_wallet_address_validation_rejects_non_hex():
     assert presale_contract.normalize_address("0x" + "g" * 40) == ""
     assert presale_contract.normalize_address("0x" + "a" * 40) == "0x" + "a" * 40
+
+def test_event_parser_requires_receipt_log_index(monkeypatch):
+    monkeypatch.setattr(presale_contract, "TOKENS_PURCHASED_TOPIC0", "0x" + "1" * 64)
+    verifier = presale_contract.BlockchainTransactionVerifier(
+        presale_contract_address="0x" + "2" * 40,
+        expected_chain_id=97,
+    )
+    log = {
+        "address": "0x" + "2" * 40,
+        "topics": ["0x" + "1" * 64, "0x" + "0" * 24 + "3" * 40,
+                   "0x" + "0" * 24 + "4" * 40, "0x" + "0" * 63 + "1"],
+        "data": "0x" + ("0" * 64) * 4,
+    }
+    assert verifier._parse_tokens_purchased_log(log) is None
