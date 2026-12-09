@@ -13,6 +13,9 @@ Features:
 - Persistent challenge storage
 """
 
+from security.network_context import get_network_context
+
+
 import hashlib
 import re
 import secrets
@@ -20,7 +23,6 @@ import time
 
 from security.storage import VOINStorageEngine
 
-DEFAULT_CHAIN_ID = 56
 _EVM_ADDRESS_RE = re.compile(r"^0[xX][0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
@@ -263,7 +265,7 @@ class VOINChallengeEngine:
         return {
             "engine": "VOIN Challenge Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "storage": "SQLite",
             "persistent_challenges": True,
             "persistent_nonces": True,
