@@ -1,7 +1,7 @@
 """
 VOIN DIGITAL SIGNATURE ENGINE V1.2
 
-EVM-compatible digital signature verification (BSC Mainnet / Chain ID 56).
+EVM-compatible digital signature verification for explicitly selected BSC networks.
 Supports bytes, HexBytes and hexadecimal signatures.
 """
 
@@ -172,6 +172,7 @@ class VOINSignatureEngine:
                 "HEX_STRING"
             ],
             "network_support": [
+                "BSC_TESTNET",
                 "BSC_MAINNET",
                 "BSC",
                 "EVM_COMPATIBLE"
