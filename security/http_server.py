@@ -133,10 +133,7 @@ class VOINSecurityHTTPServer:
 
             if "limit" in query and isinstance(query["limit"], str):
                 raw_limit = query["limit"].strip()
-                if raw_limit.isdigit():
-                    query["limit"] = int(raw_limit)
-                else:
-                    query["limit"] = raw_limit
+                query["limit"] = int(raw_limit) if raw_limit.isdigit() else None
 
             response = self.api_integration.handle_api_request(
                 method=method,
