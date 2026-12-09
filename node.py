@@ -28,7 +28,6 @@ SKIP_ONCHAIN_VERIFICATION = os.getenv("SKIP_ONCHAIN_VERIFICATION", "false").lowe
 
 MAINNET_RPC_URL = "https://bsc-dataseed.binance.org/"
 MAINNET_CHAIN_ID = 56
-DEFAULT_TREASURY = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
 
 
 def _load_deployed_mainnet_fallback() -> dict:
@@ -116,7 +115,9 @@ presale_contract_addr = (
 ).strip()
 
 rpc_url = (os.getenv("BSC_RPC_URL") or MAINNET_RPC_URL).strip()
-treasury_addr = (os.getenv("TREASURY_ADDRESS") or DEFAULT_TREASURY).strip()
+treasury_addr = (os.getenv("TREASURY_ADDRESS") or "").strip()
+if not treasury_addr:
+    raise RuntimeError("TREASURY_ADDRESS wajib dikonfigurasi di environment server.")
 
 verifier = BlockchainTransactionVerifier(
     rpc_url=rpc_url,
@@ -217,16 +218,6 @@ def serve_static(filename):
 
 
 # ---------- PRESALE API ----------
-@app.route("/api/public-config", methods=["GET"])
-def get_public_config():
-    # Public wallet address only; never expose signing keys or server secrets.
-    return jsonify({
-        "treasury_address": verifier.treasury_address,
-        "chain_id": expected_chain_id,
-        "network": "BSC",
-    })
-
-
 @app.route("/api/presale-stats", methods=["GET"])
 def get_stats():
     with LOCK:
