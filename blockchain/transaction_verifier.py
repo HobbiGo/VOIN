@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set
 
 
-DEFAULT_TREASURY_ADDRESS = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
-DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "https://bsc-dataseed.binance.org/")
+# Deliberately empty: callers must supply network-specific values explicitly.
+DEFAULT_TREASURY_ADDRESS = ""
+DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "")
 
 PRESALE_START_TIMESTAMP = 1796083200  # 2026-12-01 00:00:00 UTC
 PRESALE_END_TIMESTAMP = 1861919999    # 2028-12-31 23:59:59 UTC
@@ -78,10 +79,10 @@ def _safe_int_hex(value: Any, default: int = 0) -> Optional[int]:
 class BlockchainTransactionVerifier:
     def __init__(
         self,
-        rpc_url: str = DEFAULT_RPC_URL,
+        rpc_url: str = "",
         presale_contract_address: str = "",
-        treasury_address: str = DEFAULT_TREASURY_ADDRESS,
-        expected_chain_id: Optional[int] = 56,
+        treasury_address: str = "",
+        expected_chain_id: Optional[int] = None,
         timeout_seconds: int = 15,
         tokens_purchased_topic0: str = ENV_TOKENS_PURCHASED_TOPIC0,
         allowed_payment_tokens: Optional[Set[str]] = None,
@@ -99,6 +100,11 @@ class BlockchainTransactionVerifier:
         self.treasury_address = normalize_address(treasury_address)
         if not self.treasury_address:
             raise ValueError("treasury_address wajib diisi dan harus alamat EVM yang valid")
+
+        if not isinstance(rpc_url, str) or not rpc_url.startswith(("https://", "http://")):
+            raise ValueError("rpc_url wajib diisi dengan URL HTTP(S) jaringan yang dipilih")
+        if isinstance(expected_chain_id, bool) or expected_chain_id not in (56, 97):
+            raise ValueError("expected_chain_id wajib 97 (BSC Testnet) atau 56 (BSC Mainnet)")
 
         self.rpc_url = rpc_url
         self.expected_chain_id = expected_chain_id
