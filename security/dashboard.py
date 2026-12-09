@@ -256,7 +256,7 @@ class VOINSecurityDashboard:
             "recent_events":
                 self.get_recent_events(20),
 
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
 
     @classmethod
@@ -272,5 +272,5 @@ class VOINSecurityDashboard:
             "engine_status": True,
             "recent_events": True,
             "wallet_security_status": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
