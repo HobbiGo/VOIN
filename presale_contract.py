@@ -150,8 +150,8 @@ class BlockchainTransactionVerifier:
     @staticmethod
     def _decode_uint256_words(data_hex: str) -> List[int]:
         raw = data_hex[2:] if data_hex.startswith("0x") else data_hex
-        if len(raw) % 64 != 0:
-            raise ValueError("Invalid ABI data length")
+        if len(raw) != 256:
+            raise ValueError("Invalid TokensPurchased ABI data length")
         words: List[int] = []
         for i in range(0, len(raw), 64):
             words.append(int(raw[i : i + 64], 16))
@@ -159,7 +159,16 @@ class BlockchainTransactionVerifier:
 
     def _parse_tokens_purchased_log(self, log: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         topics = log.get("topics") or []
-        if len(topics) < 4:
+        if len(topics) != 4 or not isinstance(topics[0], str) or len(topics[0]) != 66:
+            return None
+        log_index_raw = log.get("logIndex")
+        if not isinstance(log_index_raw, str) or not log_index_raw.startswith("0x"):
+            return None
+        try:
+            log_index = int(log_index_raw, 16)
+            if log_index < 0:
+                return None
+        except ValueError:
             return None
 
         # Event identity is mandatory; never accept an arbitrary log with a similar layout.
@@ -167,6 +176,7 @@ class BlockchainTransactionVerifier:
             not isinstance(TOKENS_PURCHASED_TOPIC0, str)
             or len(TOKENS_PURCHASED_TOPIC0) != 66
             or not TOKENS_PURCHASED_TOPIC0.startswith("0x")
+            or any(ch not in "0123456789abcdefABCDEF" for ch in TOKENS_PURCHASED_TOPIC0[2:])
             or topics[0].lower() != TOKENS_PURCHASED_TOPIC0.lower()
         ):
             return None
@@ -187,7 +197,7 @@ class BlockchainTransactionVerifier:
             "usd_value_wei": words[1],
             "voin_amount_wei": words[2],
             "timestamp": words[3],
-            "log_index": int(log.get("logIndex", "0x0"), 16),
+            "log_index": log_index,
             "presale_contract_address": normalize_address(log.get("address")),
             "event_topic0": topics[0].lower(),
         }
