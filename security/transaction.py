@@ -7,6 +7,7 @@ duplicate request protection and status management.
 Target Environment: BSC Mainnet (Chain ID 56) / EVM
 """
 
+import os
 import hashlib
 import json
 import re
@@ -16,10 +17,11 @@ import threading
 
 from decimal import Decimal, InvalidOperation
 from eth_utils import is_address
+from blockchain.network_config import resolve_network_config
+from security.network_context import get_network_context
 
 _EVM_HEX_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
-DEFAULT_CHAIN_ID = 56
 
 
 class VOINTransactionSecurity:
@@ -32,12 +34,18 @@ class VOINTransactionSecurity:
         "REJECTED"
     }
 
-    def __init__(self, chain_id=DEFAULT_CHAIN_ID):
+    def __init__(self, chain_id=None):
 
-        if isinstance(chain_id, bool) or not isinstance(chain_id, int) or chain_id <= 0:
-            raise ValueError("Invalid chain_id")
+        selected = resolve_network_config(os.environ)
+        if chain_id is not None and (
+            isinstance(chain_id, bool)
+            or not isinstance(chain_id, int)
+            or chain_id != selected.chain_id
+        ):
+            raise ValueError("chain_id tidak sesuai dengan VOIN_NETWORK")
 
-        self.chain_id = chain_id
+        self.chain_id = selected.chain_id
+        self.network = "BSC_TESTNET" if selected.chain_id == 97 else "BSC_MAINNET"
         self.transactions = {}
         self.idempotency_records = {}
         self.lock = threading.RLock()
@@ -115,7 +123,7 @@ class VOINTransactionSecurity:
         receiver,
         amount,
         asset="VOIN",
-        network="BSC_MAINNET"
+        network=None
     ):
 
         if not self.validate_address(sender):
@@ -147,6 +155,9 @@ class VOINTransactionSecurity:
                 "success": False,
                 "status": "INVALID_ASSET"
             }
+
+        if network is None:
+            network = self.network
 
         if not isinstance(network, str) or not network.strip():
             return {
@@ -344,11 +355,11 @@ class VOINTransactionSecurity:
         return {
             "engine": "VOIN Transaction Security Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "address_validation": True,
             "amount_validation": True,
             "integrity_verification": True,
             "idempotency_protection": True,
             "transaction_status_management": True,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }
