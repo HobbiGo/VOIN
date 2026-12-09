@@ -35,7 +35,10 @@ jobs:
         run: uv run python -m pytest tests -v
 
       - name: Check Cloudflare Worker JavaScript syntax
-        run: node --check security/worker.js
+        run: node --input-type=module --check < security/worker.js
+
+      - name: Run Cloudflare Worker tests
+        run: node --test tests/worker.test.mjs
 
       - name: Build VOIN Gateway Container (no publish)
         run: docker build --pull -t voin-gateway:audit .
