@@ -14,6 +14,13 @@ Tests:
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
 from security.api import VOINSecurityAPIEngine
 
 
@@ -175,7 +182,7 @@ def test_rate_limit_endpoint(api, headers):
         "/api/security/rate-limit",
         headers=headers,
         query={
-            "wallet_address": "0x1234567890"
+            "wallet_address": "0x1234567890abcdef1234567890abcdef12345678"
         }
     )
 
@@ -284,7 +291,7 @@ def test_engine_info():
     assert info["version"] == "1.0.0"
     assert info["bearer_authentication"] is True
     assert info["read_only"] is True
-    assert info["status"] == "READY_FOR_TESTING"
+    assert info["status"] == "NETWORK_SELECTED"
 
 
 def test_internal_error_is_hidden(headers):

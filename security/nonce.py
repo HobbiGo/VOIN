@@ -12,6 +12,9 @@ Features:
 - Security audit integration
 """
 
+from security.network_context import get_network_context
+
+
 import re
 import secrets
 import sqlite3
@@ -19,7 +22,6 @@ import time
 
 from security.storage import VOINStorageEngine
 
-DEFAULT_CHAIN_ID = 56
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _NONCE_HEX_RE = re.compile(r"^[0-9a-fA-F]{16,128}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
@@ -117,12 +119,12 @@ class VOINNonceEngine:
         return {
             "engine": "VOIN Nonce Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "storage": "SQLite",
             "cryptographic_random_nonce": True,
             "persistent_nonce_storage": True,
             "atomic_consumption": True,
             "replay_protection": True,
             "restart_protection": True,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }

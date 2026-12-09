@@ -12,13 +12,13 @@ Features:
 - Atomic authentication persistence
 """
 
+from security.network_context import get_network_context
+
+
 import re
 
 from security.challenge import VOINChallengeEngine
 from security.signatures import VOINSignatureEngine
-
-DEFAULT_CHAIN_ID = 56
-
 
 class VOINVerificationEngine:
 
@@ -174,12 +174,12 @@ class VOINVerificationEngine:
         return {
             "engine": "VOIN Verification Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "challenge_verification": True,
             "signature_verification": True,
             "persistent_storage": True,
             "atomic_consumption": True,
             "nonce_consumption": True,
             "replay_protection": True,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }

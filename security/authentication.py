@@ -11,15 +11,15 @@ Features:
 - Replay attack protection
 """
 
+import os
 import re
 
 from wallet.identity import VOINIdentity
 from security.challenge import VOINChallengeEngine
 from security.nonce import VOINNonceEngine
 from security.signatures import VOINSignatureEngine
-
-DEFAULT_CHAIN_ID = 56
-DEFAULT_NETWORK = "BSC_MAINNET"
+from blockchain.network_config import resolve_network_config
+from security.network_context import get_network_context
 
 
 class VOINAuthenticationEngine:
@@ -34,8 +34,8 @@ class VOINAuthenticationEngine:
     def __init__(
         self,
         expiry_seconds=300,
-        network=DEFAULT_NETWORK,
-        chain_id=DEFAULT_CHAIN_ID
+        network=None,
+        chain_id=None
     ):
 
         if (
@@ -45,15 +45,15 @@ class VOINAuthenticationEngine:
         ):
             raise ValueError("Invalid expiry_seconds")
 
-        if (
-            isinstance(chain_id, bool)
-            or not isinstance(chain_id, int)
-            or chain_id <= 0
-        ):
-            raise ValueError("Invalid chain_id")
-
-        if not isinstance(network, str) or not network.strip():
-            raise ValueError("Invalid network")
+        selected = resolve_network_config(os.environ)
+        if chain_id is not None and chain_id != selected.chain_id:
+            raise ValueError("chain_id tidak sesuai dengan VOIN_NETWORK")
+        if network is not None:
+            normalized = str(network).strip().upper()
+            expected = "BSC_TESTNET" if selected.chain_id == 97 else "BSC_MAINNET"
+            aliases = {"TESTNET": "BSC_TESTNET", "MAINNET": "BSC_MAINNET"}
+            if aliases.get(normalized, normalized) != expected:
+                raise ValueError("network tidak sesuai dengan VOIN_NETWORK")
 
         self.identity_engine = VOINIdentity()
 
@@ -68,8 +68,8 @@ class VOINAuthenticationEngine:
 
         self.signature_engine = VOINSignatureEngine
 
-        self.network = network.strip().upper()
-        self.chain_id = chain_id
+        self.network = "BSC_TESTNET" if selected.chain_id == 97 else "BSC_MAINNET"
+        self.chain_id = selected.chain_id
 
         self.identities = {}
 
@@ -284,13 +284,12 @@ class VOINAuthenticationEngine:
         return {
             "engine": "VOIN Authentication Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
-            "network": DEFAULT_NETWORK,
+            **get_network_context(),
             "wallet_identity": True,
             "challenge_verification": True,
             "nonce_protection": True,
             "digital_signature": True,
             "persistent_storage": True,
             "replay_protection": True,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }

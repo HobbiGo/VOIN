@@ -2,6 +2,9 @@
 VOIN SECURITY GATEWAY ENGINE V1.1.1 (BSC Mainnet / Chain ID 56)
 """
 
+from security.network_context import get_network_context
+
+
 import re
 
 from security.api import VOINSecurityAPIEngine
@@ -10,7 +13,6 @@ from security.http_server import VOINSecurityHTTPServer
 from security.integration import VOINSecurityIntegration
 from security.middleware import VOINSecurityMiddleware
 
-DEFAULT_CHAIN_ID = 56
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
@@ -36,8 +38,8 @@ class VOINSecurityGateway:
         if not isinstance(host, str) or not host.strip():
             raise ValueError("Invalid host")
 
-        if isinstance(port, bool) or not isinstance(port, int) or not (1 <= port <= 65535):
-            raise ValueError("Port must be an integer between 1 and 65535")
+        if isinstance(port, bool) or not isinstance(port, int) or not (0 <= port <= 65535):
+            raise ValueError("Port must be an integer between 0 and 65535")
 
         self.api_engine = api_engine
         self.security_integration = security_integration
@@ -137,7 +139,7 @@ class VOINSecurityGateway:
         return {
             "engine": "VOIN Security Gateway",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "security_integration": self.security_integration.VERSION,
             "api_integration": self.api_integration.VERSION,
             "http_server": self.http_server.VERSION,
@@ -158,5 +160,5 @@ class VOINSecurityGateway:
             "rate_limiting": True,
             "host": self.http_server.host,
             "port": self.http_server.port,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }

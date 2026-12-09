@@ -4,6 +4,13 @@ VOIN RATE LIMITING ENGINE TEST SUITE V1.0
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
 from security.storage import VOINStorageEngine
 from security.rate_limit import VOINRateLimitEngine
 
@@ -34,7 +41,7 @@ def test_engine_creation(engine):
 
     assert info["engine"] == "VOIN Rate Limiting Engine"
     assert info["version"] == "1.0.0"
-    assert info["status"] == "READY_FOR_TESTING"
+    assert info["status"] == "NETWORK_SELECTED"
 
 
 def test_first_attempt_allowed(engine, wallet):

@@ -2,6 +2,16 @@
 VOIN AUTHENTICATION INTEGRATION TEST V1.0
 """
 
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
 from eth_account import Account
 from eth_account.messages import encode_defunct
 

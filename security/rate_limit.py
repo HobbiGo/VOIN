@@ -1,5 +1,5 @@
 """
-VOIN RATE LIMITING ENGINE V1.0 (BSC Mainnet / Chain ID 56)
+VOIN RATE LIMITING ENGINE V1.0 (explicitly selected BSC network)
 
 Features:
 - Per-wallet request limiting
@@ -12,12 +12,14 @@ Features:
 - Security event logging
 """
 
+from security.network_context import get_network_context
+
+
 from contextlib import closing
 import re
 import sqlite3
 import time
 
-DEFAULT_CHAIN_ID = 56
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
 
@@ -463,10 +465,10 @@ class VOINRateLimitEngine:
         return {
             "engine": "VOIN Rate Limiting Engine",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "database": self.database_path,
             "max_attempts": self.max_attempts,
             "window_seconds": self.window_seconds,
             "cooldown_seconds": self.cooldown_seconds,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }

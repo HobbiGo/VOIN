@@ -5,12 +5,13 @@ Version 1.0.0
 Core security package for VOIN on BSC Mainnet (Chain ID 56).
 """
 
+from security.network_context import get_network_context
+
+
 import importlib
 
 ENGINE_NAME = "VOIN Security Engine"
 ENGINE_VERSION = "1.0.0"
-DEFAULT_CHAIN_ID = 56
-DEFAULT_NETWORK = "BSC_MAINNET"
 
 _SUBMODULES = (
     "alert",
@@ -34,8 +35,6 @@ _SUBMODULES = (
 __all__ = [
     "ENGINE_NAME",
     "ENGINE_VERSION",
-    "DEFAULT_CHAIN_ID",
-    "DEFAULT_NETWORK",
     "engine_info",
     *_SUBMODULES,
 ]
@@ -58,8 +57,7 @@ def engine_info() -> dict:
     return {
         "engine": ENGINE_NAME,
         "version": ENGINE_VERSION,
-        "chain_id": DEFAULT_CHAIN_ID,
-        "network": DEFAULT_NETWORK,
+        **get_network_context(),
         "modules": list(_SUBMODULES),
-        "status": "MAINNET_READY",
+        "status": get_network_context()["status"],
     }

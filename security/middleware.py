@@ -2,11 +2,11 @@
 VOIN SECURITY MIDDLEWARE ENGINE V1.0.5 (BSC Mainnet / Chain ID 56)
 """
 
+from security.network_context import get_network_context
+
+
 import json
 import secrets
-
-DEFAULT_CHAIN_ID = 56
-
 
 def _voin_init(self, application):
     if not callable(application):
@@ -132,13 +132,13 @@ def _voin_engine_info(cls):
     return {
         "engine": "VOIN Security Middleware",
         "version": cls.VERSION,
-        "chain_id": DEFAULT_CHAIN_ID,
+        "chain_id": get_network_context()["chain_id"],
         "wsgi_support": True,
         "request_validation": True,
         "request_id": True,
         "security_headers": True,
         "error_handling": True,
-        "status": "MAINNET_READY"
+        "status": get_network_context()["status"]
     }
 
 

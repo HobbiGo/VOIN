@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 
-DEFAULT_TREASURY_ADDRESS = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
-DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "https://data-seed-prebsc-1-s1.binance.org:8545/")
+# Deliberately empty: do not infer a network or treasury from defaults.
+DEFAULT_TREASURY_ADDRESS = ""
+DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "")
 
 # Jadwal presale: 1 Desember 2026 00:00:00 UTC s/d 31 Desember 2028 23:59:59 UTC
 PRESALE_START_TIMESTAMP = 1796083200
@@ -84,15 +85,23 @@ def is_valid_tx_hash(tx_hash: str) -> bool:
 class BlockchainTransactionVerifier:
     def __init__(
         self,
-        rpc_url: str = DEFAULT_RPC_URL,
+        rpc_url: str = "",
         presale_contract_address: str = "",
-        treasury_address: str = DEFAULT_TREASURY_ADDRESS,
+        treasury_address: str = "",
         expected_chain_id: Optional[int] = None,
         timeout_seconds: int = 15,
     ) -> None:
-        self.rpc_url = rpc_url
+        if not isinstance(rpc_url, str) or not rpc_url.startswith(("https://", "http://")):
+            raise ValueError("rpc_url wajib diisi dengan URL HTTP(S) jaringan yang dipilih")
         self.presale_contract = normalize_address(presale_contract_address)
+        if not self.presale_contract:
+            raise ValueError("presale_contract_address wajib diisi dan valid")
         self.treasury_address = normalize_address(treasury_address)
+        if not self.treasury_address:
+            raise ValueError("treasury_address wajib diisi dan valid")
+        if isinstance(expected_chain_id, bool) or expected_chain_id not in (56, 97):
+            raise ValueError("expected_chain_id wajib 97 (BSC Testnet) atau 56 (BSC Mainnet)")
+        self.rpc_url = rpc_url
         self.expected_chain_id = expected_chain_id
         self.timeout_seconds = timeout_seconds
 

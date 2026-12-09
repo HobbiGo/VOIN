@@ -14,12 +14,14 @@ Security note:
 This module stores security metadata, not private keys.
 """
 
+from security.network_context import get_network_context
+
+
 import re
 import time
 
 from security.storage import VOINStorageEngine
 
-DEFAULT_CHAIN_ID = 56
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
@@ -414,7 +416,7 @@ class VOINAuditEngine:
         report = {
             "engine": "VOIN Security Audit Engine",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "generated_at": self._now_ts(),
             "total_events": len(events),
 
@@ -518,7 +520,7 @@ class VOINAuditEngine:
         return {
             "engine": "VOIN Security Audit Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
 
             "event_recording": True,
             "wallet_audit_history": True,
@@ -536,5 +538,5 @@ class VOINAuditEngine:
             "persistent_storage": "SQLite",
             "private_key_storage": False,
 
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }

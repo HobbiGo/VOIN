@@ -1,10 +1,29 @@
-// VOIN Cloudflare Worker — BSC Mainnet (Chain ID 56)
+// VOIN Cloudflare Worker — explicit BSC network selection only.
 
-const DEFAULT_CONTRACT = "0xf6e7a0cd45e0f98b383273888c79ae548a4abb05";
-const DEFAULT_CHAIN_ID = 56; // BSC Mainnet
 const PLANNED_MAX_SUPPLY = 260_000_000;
 const MAINNET_EXPLORER_BASE = "https://bscscan.com";
 const TESTNET_EXPLORER_BASE = "https://testnet.bscscan.com";
+
+const PRESALE_PUBLIC_CONFIG = {
+  treasuryAddress: "0xAEb22359588A50e6F746004E66418Eb2c978dAA2",
+  schedule: {
+    startTimestampUtc: 1796083200,
+    endTimestampUtc: 1861919999,
+    startLabel: "1 Desember 2026",
+    endLabel: "31 Desember 2028",
+  },
+  limitsUsd: {
+    minPurchaseUsd: 25,
+    maxPurchaseUsdPerWalletPerBatch: 10000,
+    totalBatches: 10,
+    batchVoinAllocation: "15600000",
+    totalPresaleVoinAllocation: "156000000",
+  },
+  supportedChains: {
+    bscMainnet: { chainId: 56, chainIdHex: "0x38", name: "BNB Smart Chain", explorerUrl: "https://bscscan.com" },
+    bscTestnet: { chainId: 97, chainIdHex: "0x61", name: "BNB Smart Chain Testnet", explorerUrl: "https://testnet.bscscan.com" },
+  },
+};
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -16,16 +35,57 @@ function escapeHtml(value) {
 }
 
 function resolveChainId(env) {
-  const raw = env?.VOIN_CHAIN_ID;
-  const parsed = raw === undefined || raw === null || String(raw).trim() === ""
-    ? DEFAULT_CHAIN_ID
-    : Number(raw);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_CHAIN_ID;
+  const network = String(env?.VOIN_NETWORK || "").trim().toUpperCase();
+  const expected = network === "BSC_TESTNET" || network === "TESTNET"
+    ? 97
+    : network === "BSC_MAINNET" || network === "MAINNET"
+      ? 56
+      : null;
+  if (expected === null) return null;
+
+  const raw = env?.EXPECTED_CHAIN_ID ?? env?.VOIN_CHAIN_ID;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return expected;
+  const configured = Number(raw);
+  return Number.isInteger(configured) && configured === expected ? expected : null;
+}
+
+function resolveRpcUrl(env, chainId) {
+  const configured = String(env?.BSC_RPC_URL || env?.VOIN_RPC_URL || "").trim();
+  if (configured && !/^https:\/\//i.test(configured)) return null;
+  if (configured) return configured;
+  return chainId === 97
+    ? "https://data-seed-prebsc-1-s1.binance.org:8545/"
+    : "https://bsc-dataseed.binance.org/";
+}
+
+async function rpcMatchesChain(rpcUrl, expectedChainId) {
+  try {
+    const response = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "eth_chainId",
+        params: [],
+        id: 1,
+      }),
+    });
+    if (!response.ok) return false;
+    const payload = await response.json();
+    if (payload?.error || !/^0x[0-9a-f]+$/i.test(String(payload?.result || ""))) {
+      return false;
+    }
+    return Number.parseInt(payload.result, 16) === expectedChainId;
+  } catch {
+    return false;
+  }
 }
 
 function resolveContractAddress(env) {
-  const candidate = String(env?.VOIN_CONTRACT_ADDRESS || DEFAULT_CONTRACT).trim();
-  return /^0x[0-9a-fA-F]{40}$/.test(candidate) ? candidate : DEFAULT_CONTRACT;
+  const candidate = String(env?.VOIN_CONTRACT_ADDRESS || "").trim();
+  return /^0x[0-9a-fA-F]{40}$/.test(candidate) && !/^0x0{40}$/i.test(candidate)
+    ? candidate
+    : null;
 }
 
 function getNetworkLabel(chainId) {
@@ -51,17 +111,132 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
   });
 }
 
-function handleApi(request, env, url) {
+function isNonZeroAddress(value) {
+  return typeof value === "string"
+    && /^0x[0-9a-fA-F]{40}$/.test(value.trim())
+    && !/^0x0{40}$/i.test(value.trim());
+}
+
+async function getDeployedBytecode(rpcUrl, address) {
+  if (!isNonZeroAddress(address)) return false;
+  try {
+    const response = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "eth_getCode",
+        params: [address.trim(), "latest"],
+        id: 2,
+      }),
+    });
+    if (!response.ok) return false;
+    const payload = await response.json();
+    return !payload?.error
+      && typeof payload?.result === "string"
+      && /^0x[0-9a-fA-F]+$/.test(payload.result)
+      && !/^0x0*$/i.test(payload.result);
+  } catch {
+    return false;
+  }
+}
+
+async function inspectPresaleDeployment(env, rpcUrl) {
+  const token = String(env?.VOIN_TOKEN_ADDRESS || "").trim();
+  const presale = String(env?.VOIN_PRESALE_CONTRACT || "").trim();
+  const vesting = String(env?.VOIN_VESTING_CONTRACT || "").trim();
+  const treasury = String(env?.TREASURY_ADDRESS || "").trim();
+
+  if (![token, presale, vesting, treasury].every(isNonZeroAddress)) {
+    return { ready: false, reason: "Token, Presale, Vesting, dan Treasury addresses wajib valid dan non-zero." };
+  }
+
+  const [tokenCode, presaleCode, vestingCode] = await Promise.all([
+    getDeployedBytecode(rpcUrl, token),
+    getDeployedBytecode(rpcUrl, presale),
+    getDeployedBytecode(rpcUrl, vesting),
+  ]);
+  if (!tokenCode || !presaleCode || !vestingCode) {
+    return {
+      ready: false,
+      reason: "Bytecode Token, Presale, dan Vesting harus tersedia pada jaringan yang dipilih.",
+    };
+  }
+  return {
+    ready: true,
+    addresses: { voinToken: token, voinPresale: presale, voinVesting: vesting, treasury },
+  };
+}
+
+async function handlePresaleConfig(env) {
+  const chainId = resolveChainId(env);
+  const rpcUrl = chainId === null ? null : resolveRpcUrl(env, chainId);
+  if (chainId === null || rpcUrl === null || !(await rpcMatchesChain(rpcUrl, chainId))) {
+    return jsonResponse({
+      status: "MISCONFIGURED",
+      message: "Presale config unavailable: explicitly select BSC_TESTNET or BSC_MAINNET and provide a matching RPC/Chain ID.",
+    }, 503, { "Access-Control-Allow-Origin": "*" });
+  }
+
+  const deployment = await inspectPresaleDeployment(env, rpcUrl);
+  if (!deployment.ready) {
+    return jsonResponse({
+      status: "NOT_READY",
+      message: deployment.reason,
+      network: { chain_id: chainId, name: getNetworkLabel(chainId) },
+    }, 503, { "Access-Control-Allow-Origin": "*" });
+  }
+
+  return jsonResponse({
+    status: "BYTECODE_PRESENT_NOT_AUDIT_VERIFIED",
+    presale: {
+      ...PRESALE_PUBLIC_CONFIG,
+      treasuryAddress: deployment.addresses.treasury,
+      contracts: {
+        voinToken: deployment.addresses.voinToken,
+        voinPresale: deployment.addresses.voinPresale,
+        voinVesting: deployment.addresses.voinVesting,
+      },
+    },
+    verification: {
+      chain_id: chainId,
+      bytecode_present: true,
+      source_match: "not_verified",
+      independent_audit: "not_verified",
+    },
+  }, 200, { "Access-Control-Allow-Origin": "*" });
+}
+
+async function handleApi(request, env, url) {
   const path = url.pathname;
   const chainId = resolveChainId(env);
   const contractAddress = resolveContractAddress(env);
+  if (chainId === null || contractAddress === null) {
+    return jsonResponse({
+      ok: false,
+      error: "Network configuration invalid. Set VOIN_NETWORK explicitly, matching VOIN_CHAIN_ID, and a valid VOIN_CONTRACT_ADDRESS.",
+    }, 503);
+  }
   const networkName = getNetworkLabel(chainId);
+  const rpcUrl = resolveRpcUrl(env, chainId);
+  if (!rpcUrl || !(await rpcMatchesChain(rpcUrl, chainId))) {
+    return jsonResponse({
+      ok: false,
+      error: "Configured RPC endpoint does not report the selected VOIN network Chain ID.",
+    }, 503);
+  }
+  if (!(await getDeployedBytecode(rpcUrl, contractAddress))) {
+    return jsonResponse({
+      ok: false,
+      error: "VOIN_CONTRACT_ADDRESS has no deployed bytecode on the selected network.",
+    }, 503);
+  }
 
   if (path === "/api/health") {
     return jsonResponse({
       ok: true,
       service: "voin-worker",
-      mode: env.VOIN_ENV_MODE || "mainnet",
+      mode: env.VOIN_NETWORK,
       chain_id: chainId,
       timestamp: new Date().toISOString(),
     });
@@ -86,10 +261,12 @@ function handleApi(request, env, url) {
       web4_modules_status: {
         core_and_hybrid_pqc_node: "experimental / prototype",
         ai_engine: "planned / research",
-        mainnet_and_live_presale: chainId === 56 ? "active" : "not_active",
+        mainnet_and_live_presale: "not_verified",
+        contract_bytecode: "present",
+        source_match: "not_verified",
       },
       disclaimer:
-        "Verify contract addresses and transaction parameters on BSC Mainnet (Chain ID 56) before interacting.",
+        "Verify the selected network, Chain ID, and contract address before interacting.",
     });
   }
 
@@ -147,7 +324,7 @@ async function proxyNodeStatus(nodeBaseUrl) {
   }
 }
 
-function renderHtml(projectId, contractAddress, chainId) {
+function renderHtml(projectId, contractAddress, chainId, rpcUrl) {
   const networkName = getNetworkLabel(chainId);
   const explorerUrl = getExplorerUrl(chainId, contractAddress);
   const safeProjectId = escapeHtml(projectId);
@@ -271,6 +448,7 @@ Contract: ${safeContract}</div>
     const projectId = ${JSON.stringify(projectId)};
     const activeChainId = ${JSON.stringify(chainId)};
     const activeNetworkName = ${JSON.stringify(networkName)};
+    const activeRpcUrl = ${JSON.stringify(rpcUrl)};
     const output = document.getElementById("output");
     const btnConnect = document.getElementById("btnConnect");
     const btnApiInfo = document.getElementById("btnApiInfo");
@@ -298,16 +476,23 @@ Contract: ${safeContract}</div>
         import("https://esm.sh/@reown/appkit@1.8.24/networks?target=es2022"),
       ]);
 
-      const selectedNetwork =
-        activeChainId === 97 && networks.bscTestnet
-          ? networks.bscTestnet
-          : networks.bsc || {
-              id: 56,
-              name: "BNB Smart Chain",
-              nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
-              rpcUrls: { default: { http: ["https://bsc-dataseed.bnbchain.org"] } },
-              blockExplorers: { default: { name: "BscScan", url: "https://bscscan.com" } },
-            };
+      const selectedTemplate = activeChainId === 97
+        ? (networks.bscTestnet || {
+            id: 97,
+            name: "BNB Smart Chain Testnet",
+            nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
+            blockExplorers: { default: { name: "BscScan Testnet", url: "https://testnet.bscscan.com" } },
+          })
+        : (networks.bsc || {
+            id: 56,
+            name: "BNB Smart Chain",
+            nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+            blockExplorers: { default: { name: "BscScan", url: "https://bscscan.com" } },
+          });
+      const selectedNetwork = {
+        ...selectedTemplate,
+        rpcUrls: { default: { http: [activeRpcUrl] }, public: { http: [activeRpcUrl] } },
+      };
 
       appKitModal = createAppKit({
         adapters: [new EthersAdapter()],
@@ -315,7 +500,7 @@ Contract: ${safeContract}</div>
         projectId,
         metadata: {
           name: "VOIN Protocol",
-          description: "VOIN Security & Web4 Gateway on BSC Mainnet",
+          description: "VOIN Security & Web4 Gateway on the explicitly selected BSC network",
           url: window.location.origin,
           icons: [],
         },
@@ -352,6 +537,28 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Token",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (url.pathname === "/presale/config") {
+      if (request.method !== "GET") {
+        return jsonResponse({ status: "METHOD_NOT_ALLOWED" }, 405, {
+          "Access-Control-Allow-Origin": "*",
+          "Allow": "GET, OPTIONS",
+        });
+      }
+      return handlePresaleConfig(env);
+    }
+
     if (url.pathname.startsWith("/api/")) {
       return handleApi(request, env, url);
     }
@@ -370,7 +577,20 @@ export default {
 
     const contractAddress = resolveContractAddress(env);
     const chainId = resolveChainId(env);
-    const html = renderHtml(projectId, contractAddress, chainId);
+    const rpcUrl = chainId === null ? null : resolveRpcUrl(env, chainId);
+    if (chainId === null || contractAddress === null || rpcUrl === null) {
+      return new Response(
+        "Configuration error: set VOIN_NETWORK explicitly (BSC_TESTNET or BSC_MAINNET), a matching VOIN_CHAIN_ID, and a valid VOIN_CONTRACT_ADDRESS.",
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (!(await rpcMatchesChain(rpcUrl, chainId))) {
+      return new Response(
+        "Configuration error: RPC endpoint Chain ID does not match the explicitly selected VOIN_NETWORK.",
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const html = renderHtml(projectId, contractAddress, chainId, rpcUrl);
 
     return new Response(request.method === "HEAD" ? null : html, {
       headers: {

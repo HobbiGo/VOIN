@@ -53,11 +53,11 @@ def test_wallet_authentication_delegation(gateway, monkeypatch):
         }
     )
 
-    result = gateway.create_wallet_authentication("0x1234")
+    result = gateway.create_wallet_authentication("0x1234567890abcdef1234567890abcdef12345678")
 
     assert result == {
         "success": True,
-        "wallet": "0x1234"
+        "wallet": "0x1234567890abcdef1234567890abcdef12345678"
     }
 
 
@@ -73,14 +73,14 @@ def test_wallet_verification_delegation(gateway, monkeypatch):
     )
 
     result = gateway.verify_wallet_authentication(
-        wallet_address="0x1234",
+        wallet_address="0x1234567890abcdef1234567890abcdef12345678",
         challenge_id="challenge-test",
         signature="signature-test"
     )
 
     assert result == {
         "success": True,
-        "wallet": "0x1234",
+        "wallet": "0x1234567890abcdef1234567890abcdef12345678",
         "challenge_id": "challenge-test"
     }
 

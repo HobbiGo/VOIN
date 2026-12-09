@@ -883,8 +883,10 @@ class VOINStorageEngine:
         return True
 
     def get_network_peer(self, peer_id):
-
-        normalized_peer_id = self._normalize_peer_id(peer_id)
+        try:
+            normalized_peer_id = self._normalize_peer_id(peer_id)
+        except ValueError:
+            return None
 
         with self._connect() as connection:
 
@@ -926,8 +928,10 @@ class VOINStorageEngine:
         return [dict(row) for row in rows]
 
     def revoke_network_peer(self, peer_id):
-
-        normalized_peer_id = self._normalize_peer_id(peer_id)
+        try:
+            normalized_peer_id = self._normalize_peer_id(peer_id)
+        except ValueError:
+            return False
         timestamp = self._now_ts()
 
         with self._connect() as connection:
@@ -1044,5 +1048,5 @@ class VOINStorageEngine:
             "private_key_storage": False,
 
             "backward_compatibility": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }

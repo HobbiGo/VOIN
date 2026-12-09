@@ -2,14 +2,16 @@
 VOIN D1 Rate Limit Engine
 Version: 1.0.3
 
-Asynchronous wallet rate limiter using Cloudflare D1 (BSC Mainnet / Chain ID 56).
+Asynchronous wallet rate limiter using Cloudflare D1 (explicitly selected BSC network).
 """
+
+from security.network_context import get_network_context
+
 
 import json
 import re
 import time
 
-DEFAULT_CHAIN_ID = 56
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
 
@@ -241,7 +243,7 @@ class VOIND1RateLimitEngine:
             "attempts": attempts,
             "max_attempts": self.max_attempts,
             "cooldown_seconds": self.cooldown_seconds,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "source": "VOIND1RateLimitEngine",
             "version": self.VERSION,
         }
@@ -361,11 +363,11 @@ class VOIND1RateLimitEngine:
         return {
             "engine": "VOIN D1 Rate Limit Engine",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "storage": "Cloudflare D1",
             "async": True,
             "max_attempts": self.max_attempts,
             "window_seconds": self.window_seconds,
             "cooldown_seconds": self.cooldown_seconds,
-            "status": "MAINNET_READY",
+            "status": get_network_context()["status"],
         }

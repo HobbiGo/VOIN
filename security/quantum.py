@@ -18,9 +18,10 @@ Requires liboqs-python and an enabled liboqs
 ML-DSA implementation.
 """
 
-import time
+from security.network_context import get_network_context
 
-DEFAULT_CHAIN_ID = 56
+
+import time
 
 try:
     import oqs
@@ -111,7 +112,7 @@ class VOINQuantumSecurityEngine:
 
         return {
             "success": True,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "algorithm": self.algorithm,
             "public_key": public_key.hex().lower(),
             "private_key": private_key.hex().lower(),
@@ -146,7 +147,7 @@ class VOINQuantumSecurityEngine:
 
         return {
             "success": True,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "algorithm": self.algorithm,
             "signature": signature.hex().lower(),
             "engine": "VOIN Quantum Security Engine",
@@ -160,7 +161,7 @@ class VOINQuantumSecurityEngine:
         if not isinstance(message, str) or not message:
             return {
                 "success": False,
-                "chain_id": DEFAULT_CHAIN_ID,
+                "chain_id": get_network_context()["chain_id"],
                 "status": "INVALID_MESSAGE"
             }
 
@@ -187,13 +188,13 @@ class VOINQuantumSecurityEngine:
             if not valid:
                 return {
                     "success": False,
-                    "chain_id": DEFAULT_CHAIN_ID,
+                    "chain_id": get_network_context()["chain_id"],
                     "status": "INVALID_SIGNATURE"
                 }
 
             return {
                 "success": True,
-                "chain_id": DEFAULT_CHAIN_ID,
+                "chain_id": get_network_context()["chain_id"],
                 "status": "QUANTUM_SIGNATURE_VALID",
                 "algorithm": self.algorithm,
                 "engine": "VOIN Quantum Security Engine",
@@ -203,7 +204,7 @@ class VOINQuantumSecurityEngine:
         except (ValueError, TypeError):
             return {
                 "success": False,
-                "chain_id": DEFAULT_CHAIN_ID,
+                "chain_id": get_network_context()["chain_id"],
                 "status": "INVALID_SIGNATURE"
             }
 
@@ -213,7 +214,7 @@ class VOINQuantumSecurityEngine:
         return {
             "engine": "VOIN Quantum Security Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "standard": "NIST FIPS 204",
             "cryptography": "Post-Quantum Cryptography",
             "signature_algorithms": list(

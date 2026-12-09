@@ -16,6 +16,13 @@ Tests:
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
 from security.storage import VOINStorageEngine
 from security.alert import VOINAlertEngine
 
@@ -40,7 +47,7 @@ def security_event():
     return {
         "id": 1,
         "event_type": "REPLAY_ATTEMPT",
-        "wallet_address": "0x1234567890abcdef",
+        "wallet_address": "0x1234567890abcdef1234567890abcdef12345678",
         "reference_id": "challenge-001"
     }
 
@@ -53,7 +60,7 @@ def test_alert_engine_creation(alert_engine):
     assert info["version"] == "1.0.0"
     assert info["persistent_alerts"] is True
     assert info["duplicate_prevention"] is True
-    assert info["status"] == "READY_FOR_TESTING"
+    assert info["status"] == "NETWORK_SELECTED"
 
 
 def test_risk_classification(alert_engine):
@@ -90,7 +97,7 @@ def test_process_security_event(
     assert alert["risk_level"] == "HIGH"
     assert alert["status"] == "OPEN"
     assert alert["wallet_address"] == (
-        "0x1234567890abcdef"
+        "0x1234567890abcdef1234567890abcdef12345678"
     )
 
 
@@ -155,14 +162,14 @@ def test_alert_filtering(alert_engine):
     alert_engine.process_event({
         "id": 1,
         "event_type": "REPLAY_ATTEMPT",
-        "wallet_address": "0x111",
+        "wallet_address": "0x1111111111111111111111111111111111111111",
         "reference_id": "ref-001"
     })
 
     alert_engine.process_event({
         "id": 2,
         "event_type": "UNAUTHORIZED_ACCESS",
-        "wallet_address": "0x222",
+        "wallet_address": "0x2222222222222222222222222222222222222222",
         "reference_id": "ref-002"
     })
 
@@ -183,14 +190,14 @@ def test_alert_summary(alert_engine):
     alert_engine.process_event({
         "id": 1,
         "event_type": "REPLAY_ATTEMPT",
-        "wallet_address": "0x111",
+        "wallet_address": "0x1111111111111111111111111111111111111111",
         "reference_id": "ref-001"
     })
 
     alert_engine.process_event({
         "id": 2,
         "event_type": "UNAUTHORIZED_ACCESS",
-        "wallet_address": "0x222",
+        "wallet_address": "0x2222222222222222222222222222222222222222",
         "reference_id": "ref-002"
     })
 
@@ -206,7 +213,7 @@ def test_scan_security_events(storage, alert_engine):
 
     storage.log_event(
         "REPLAY_ATTEMPT",
-        "0x1234567890abcdef",
+        "0x1234567890abcdef1234567890abcdef12345678",
         "challenge-001"
     )
 

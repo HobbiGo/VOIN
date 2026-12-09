@@ -10,7 +10,6 @@ from eth_account.messages import encode_defunct
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 
-from presale_contract import VOINPresaleContract
 from security.pqc_signer import generate_keypair, sign as pqc_sign
 from voin import (
     REQUIRED_TX_FIELDS,
@@ -26,64 +25,29 @@ API_TOKEN = (os.getenv("API_TOKEN") or "").strip()
 DB_PATH = os.getenv("VOIN_DB_PATH", os.path.join(BASE_DIR, "voin.db"))
 SKIP_ONCHAIN_VERIFICATION = os.getenv("SKIP_ONCHAIN_VERIFICATION", "false").lower() == "true"
 
-MAINNET_RPC_URL = "https://bsc-dataseed.binance.org/"
-MAINNET_CHAIN_ID = 56
-DEFAULT_TREASURY = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
+from blockchain.network_config import resolve_network_config
 
-
-def _load_deployed_mainnet_fallback() -> dict:
-    for fname in ("deployed_voin_mainnet.json", "deployed_voin_addresses.json"):
-        fpath = os.path.join(BASE_DIR, fname)
-        if os.path.isfile(fpath):
-            try:
-                with open(fpath, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if isinstance(data, dict):
-                    return data
-            except Exception:
-                pass
-    return {}
-
-
-_DEPLOYED_FALLBACK = _load_deployed_mainnet_fallback()
+# No implicit Mainnet selection or deployed-address fallback.
+try:
+    NETWORK_CONFIG = resolve_network_config(os.environ)
+except ValueError:
+    NETWORK_CONFIG = None
 
 
 # ============================================================
-# 1. PRESALE STATE & CONTRACT
+# 1. PRESALE CONFIGURATION (FAIL-CLOSED UNTIL CONTRACT + DB ARE WIRED)
 # ============================================================
-class BlockchainState:
-    def __init__(self):
-        self.balances = {}
-        self.presale_sold = 0
-        self.history = []
-        self.batch_sold = {i: 0 for i in range(1, 11)}
-        self.current_batch = 1
-        self.processed_txs = set()
-
-    def add_balance(self, address, amount):
-        self.balances[address] = self.balances.get(address, 0) + amount
-
-    def get_batch_sold(self, batch_number):
-        return self.batch_sold.get(batch_number, 0)
-
-    def update_batch_sold(self, batch_number, amount):
-        self.batch_sold[batch_number] = self.batch_sold.get(batch_number, 0) + amount
-        self.presale_sold += amount
-
-    def set_current_batch(self, batch_number):
-        self.current_batch = batch_number
-
-    def save_presale_history(self, address, paid, received, batch):
-        self.history.append({
-            "address": address,
-            "paid": paid,
-            "received": received,
-            "batch": batch,
-        })
-
-
-presale_state = BlockchainState()
-presale_contract = VOINPresaleContract(presale_state)
+# The old in-memory presale implementation was not an on-chain source of truth.
+# Do not accept purchases or report fabricated sales while deployment/DB
+# configuration is incomplete. The public API returns an explicit unavailable
+# status until a DB-backed verifier is integrated.
+PRESALE_TOTAL_SUPPLY = 260_000_000
+PRESALE_ALLOCATION = 156_000_000
+PRESALE_BATCH_ALLOCATION = 15_600_000
+PRESALE_BATCH_PRICES_USD = {
+    1: 0.01, 2: 0.02, 3: 0.03, 4: 0.04, 5: 0.05,
+    6: 0.06, 7: 0.07, 8: 0.08, 9: 0.09, 10: 0.10,
+}
 
 
 # ============================================================
@@ -105,28 +69,21 @@ chain = VoinChain(genesis_data=genesis_data, difficulty=1, store=store)
 PEERS = set()
 LOCK = threading.Lock()
 
-expected_chain_id_raw = (os.getenv("EXPECTED_CHAIN_ID") or str(MAINNET_CHAIN_ID)).strip()
-expected_chain_id = int(expected_chain_id_raw) if expected_chain_id_raw else None
+expected_chain_id = NETWORK_CONFIG.chain_id if NETWORK_CONFIG else None
 
-presale_contract_addr = (
-    os.getenv("VOIN_PRESALE_CONTRACT")
-    or _DEPLOYED_FALLBACK.get("VOIN_PRESALE_CONTRACT")
-    or _DEPLOYED_FALLBACK.get("voinPresale")
-    or ""
-).strip()
+presale_contract_addr = (os.getenv("VOIN_PRESALE_CONTRACT") or "").strip()
+rpc_url = NETWORK_CONFIG.rpc_url if NETWORK_CONFIG else ""
+treasury_addr = (os.getenv("TREASURY_ADDRESS") or "").strip()
 
-rpc_url = (os.getenv("BSC_RPC_URL") or MAINNET_RPC_URL).strip()
-treasury_addr = (os.getenv("TREASURY_ADDRESS") or DEFAULT_TREASURY).strip()
-
-verifier = BlockchainTransactionVerifier(
-    rpc_url=rpc_url,
-    presale_contract_address=presale_contract_addr,
-    treasury_address=treasury_addr,
-    expected_chain_id=expected_chain_id,
+# Do not instantiate the strict verifier with missing event/DB callbacks.
+# Presale purchases remain disabled until all required on-chain settings and
+# durable replay/limit storage are implemented and validated.
+verifier = None
+PRESALE_RUNTIME_READY = False
+PRESALE_RUNTIME_REASON = (
+    "Presale runtime belum siap: kontrak terverifikasi, event topic, "
+    "dan penyimpanan transaksi/limit yang persisten belum dikonfigurasi."
 )
-
-if not SKIP_ONCHAIN_VERIFICATION and not verifier.presale_contract:
-    print("[WARNING] VOIN_PRESALE_CONTRACT belum diset. Verifikasi on-chain akan gagal!")
 
 _DEV_VALIDATOR_ACCT = None
 _DEV_VALIDATOR_SK = None
@@ -164,8 +121,9 @@ def _normalize_hex_sig(sig) -> str:
 
 
 def _is_authorized() -> bool:
+    # Fail closed: an unset API_TOKEN must never grant mutation access.
     if not API_TOKEN:
-        return True
+        return False
     auth_header = (request.headers.get("Authorization") or "").strip()
     bearer_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
     x_token = (request.headers.get("X-API-Token") or "").strip()
@@ -193,7 +151,12 @@ def _broadcast_block_to_peers(block, sig_e, sig_p, skip_peer=None):
 # 4. FLASK APP & ROUTES
 # ============================================================
 app = Flask(__name__)
-CORS(app)
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in (os.getenv("CORS_ALLOWED_ORIGINS") or "").split(",")
+    if origin.strip()
+]
+CORS(app, resources={r"/*": {"origins": CORS_ALLOWED_ORIGINS}})
 
 BLOCKED_STATIC_EXTS = {".py", ".db", ".sqlite", ".sqlite3", ".json", ".env", ".sh", ".sol"}
 
@@ -219,16 +182,20 @@ def serve_static(filename):
 # ---------- PRESALE API ----------
 @app.route("/api/presale-stats", methods=["GET"])
 def get_stats():
-    with LOCK:
+    if not PRESALE_RUNTIME_READY:
         return jsonify({
-            "total_supply": presale_contract.total_supply,
-            "presale_allocation": presale_contract.presale_allocation,
-            "tokens_sold": presale_state.presale_sold,
-            "tokens_remaining": max(0, presale_contract.presale_allocation - presale_state.presale_sold),
-            "current_batch": presale_contract.current_batch,
-            "batch_details": dict(presale_state.batch_sold),
-            "batch_prices_usd": dict(presale_contract.batch_prices_usd),
-        })
+            "status": "unavailable",
+            "message": PRESALE_RUNTIME_REASON,
+            "total_supply": PRESALE_TOTAL_SUPPLY,
+            "presale_allocation": PRESALE_ALLOCATION,
+            "tokens_sold": None,
+            "tokens_remaining": None,
+            "current_batch": None,
+            "batch_details": {},
+            "batch_prices_usd": PRESALE_BATCH_PRICES_USD,
+        }), 503
+
+    return jsonify({"status": "error", "message": "Presale stats provider is not implemented."}), 503
 
 
 @app.route("/api/buy", methods=["POST"])
@@ -236,54 +203,12 @@ def buy_presale():
     if not _is_authorized():
         return jsonify({"status": "error", "message": "Unauthorized"}), 401
 
-    data = request.get_json(silent=True) or {}
-    buyer_address = str(data.get("wallet_address", "")).strip()
-    tx_hash = str(data.get("tx_hash", "")).strip().lower()
-
-    try:
-        claimed_amount = float(data.get("amount_paid", 0))
-    except (TypeError, ValueError):
-        claimed_amount = 0.0
-
-    if not buyer_address:
-        return jsonify({"status": "error", "message": "Wallet address required"}), 400
-
-    amount_to_process = claimed_amount
-
-    if not SKIP_ONCHAIN_VERIFICATION:
-        if not tx_hash:
-            return jsonify({"status": "error", "message": "tx_hash BSC wajib dikirim."}), 400
-
-        with LOCK:
-            if tx_hash in presale_state.processed_txs:
-                return jsonify({"status": "error", "reason": "Transaksi ini sudah pernah diklaim."}), 400
-
-        print(f"[VERIFIER] Memeriksa tx {tx_hash} untuk {buyer_address}...")
-        res = verifier.verify_presale_transaction(tx_hash=tx_hash, expected_buyer=buyer_address)
-
-        if not res.valid:
-            return jsonify({"status": "error", "reason": f"Verifikasi Gagal: {res.reason}"}), 400
-
-        usd_wei = getattr(res, "usd_value_wei", None)
-        if usd_wei is None:
-            return jsonify({"status": "error", "reason": "Verifikasi Gagal: nilai USD tidak tersedia."}), 400
-
-        amount_to_process = float(usd_wei) / 1e18
-        print(f"[VERIFIER] Sukses! Pembayaran valid: ${amount_to_process}")
-
-    with LOCK:
-        if not SKIP_ONCHAIN_VERIFICATION and tx_hash in presale_state.processed_txs:
-            return jsonify({"status": "error", "reason": "Transaksi ini sudah pernah diklaim."}), 400
-
-        result = presale_contract.buy_tokens(buyer_address, amount_to_process)
-
-        if isinstance(result, dict) and result.get("status") == "success":
-            if not SKIP_ONCHAIN_VERIFICATION and tx_hash:
-                presale_state.processed_txs.add(tx_hash)
-            result["verified_tx_hash"] = tx_hash if not SKIP_ONCHAIN_VERIFICATION else "bypassed"
-            return jsonify(result), 200
-
-    return jsonify(result if isinstance(result, dict) else {"status": "error", "reason": "Purchase failed"}), 400
+    # Intentionally fail closed. Client-supplied amount_paid must never create
+    # a purchase record or token allocation without verified chain evidence.
+    return jsonify({
+        "status": "unavailable",
+        "message": PRESALE_RUNTIME_REASON,
+    }), 503
 
 
 # ---------- BLOCKCHAIN L1 API ----------

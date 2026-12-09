@@ -12,6 +12,9 @@ Features:
 - Thread-safe event processing
 """
 
+from security.network_context import get_network_context
+
+
 import re
 import secrets
 import threading
@@ -19,9 +22,6 @@ import time
 from collections import deque
 
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
-DEFAULT_CHAIN_ID = 56
-
-
 class VOINThreatDetectionEngine:
 
     VERSION = "1.0.0"
@@ -224,7 +224,7 @@ class VOINThreatDetectionEngine:
             return {
                 "engine": "VOIN Threat Detection",
                 "version": self.VERSION,
-                "chain_id": DEFAULT_CHAIN_ID,
+                "chain_id": get_network_context()["chain_id"],
                 "total_events": len(self.events),
                 "total_alerts": len(self.alerts),
                 "supported_event_types": sorted(self.EVENT_TYPES),
@@ -252,7 +252,7 @@ class VOINThreatDetectionEngine:
         return {
             "engine": "VOIN Threat Detection Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "authentication_failure_detection": True,
             "nonce_reuse_detection": True,
             "invalid_signature_detection": True,
@@ -260,5 +260,5 @@ class VOINThreatDetectionEngine:
             "event_history": True,
             "alert_generation": True,
             "thread_safe": True,
-            "status": "MAINNET_READY",
+            "status": get_network_context()["status"],
         }

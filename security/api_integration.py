@@ -11,12 +11,14 @@ Features:
 - Engine status reporting
 """
 
+from security.network_context import get_network_context
+
+
 import inspect
 import re
 
 from security.api import VOINSecurityAPIEngine
 
-DEFAULT_CHAIN_ID = 56
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
@@ -177,7 +179,7 @@ class VOINSecurityAPIIntegration:
         return {
             "engine": "VOIN Security API Integration",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "api_engine": True,
             "wallet_authentication": True,
             "challenge_creation": callable(
@@ -190,5 +192,5 @@ class VOINSecurityAPIIntegration:
             "challenge_id_verification": True,
             "persistent_nonce_compatibility": True,
             "security_integration": True,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }

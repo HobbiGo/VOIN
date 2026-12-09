@@ -2,6 +2,9 @@
 VOIN SECURITY INTEGRATION ENGINE V1.5.0 (BSC Mainnet / Chain ID 56)
 """
 
+from security.network_context import get_network_context
+
+
 import re
 import time
 
@@ -9,9 +12,6 @@ from security.audit import VOINAuditEngine
 from security.nonce import VOINNonceEngine
 from security.rate_limit import VOINRateLimitEngine
 from security.verification import VOINVerificationEngine
-
-DEFAULT_CHAIN_ID = 56
-
 
 class VOINSecurityIntegration:
     VERSION = "1.5.0"
@@ -115,7 +115,7 @@ class VOINSecurityIntegration:
             "success": True,
             "status": "AUTHENTICATION_CHALLENGE_CREATED",
             "wallet_address": normalized_wallet,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "challenge_id": challenge_result["challenge_id"],
             "message": challenge_result["message"],
             "nonce": challenge_result["nonce"],
@@ -312,7 +312,7 @@ class VOINSecurityIntegration:
             "success": True,
             "status": "AUTHENTICATION_SUCCESSFUL",
             "wallet_address": result["signer"].lower(),
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "challenge_id": normalized_challenge_id,
             "engine": "VOIN Security Integration",
             "version": self.VERSION
@@ -323,7 +323,7 @@ class VOINSecurityIntegration:
         return {
             "engine": "VOIN Security Integration",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "wallet_verification": True,
             "challenge_validation": True,
             "digital_signature": True,
@@ -334,5 +334,5 @@ class VOINSecurityIntegration:
             "security_audit": True,
             "automatic_audit_logging": True,
             "rate_limiting": True,
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }
