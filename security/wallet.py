@@ -82,7 +82,7 @@ class VOINWalletEngine:
         return {
             "address": to_checksum_address(account.address),
             "private_key": VOINWalletEngine._format_hex_key(account.key),
-            "wallet_type": "EVM",
+            "wallet_type": "ETHEREUM",
             "version": VOINWalletEngine.VERSION,
         }
 
@@ -166,7 +166,7 @@ class VOINWalletEngine:
         return {
             "address": checksum_address,
             "normalized_address": checksum_address.lower(),
-            "wallet_type": "EVM",
+            "wallet_type": "ETHEREUM",
             "address_valid": True,
             "checksum_valid": True,
             "private_key_exposed": False,
@@ -488,7 +488,7 @@ class VOINWalletEngine:
         return {
             "engine": cls.ENGINE_NAME,
             "version": cls.VERSION,
-            "wallet_type": "EVM",
+            "wallet_type": "ETHEREUM",
             "address_standard": "EIP-55",
             "keystore_standard": "Ethereum V3",
             "secure_random_generation": True,
