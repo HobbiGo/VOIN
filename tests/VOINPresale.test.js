@@ -236,6 +236,33 @@ describe("VOIN security suite", function () {
     ).to.be.revertedWith("VoinPresale: feed is not contract");
   });
 
+  it("rejects oracle rounds with zero roundId or an incomplete answeredInRound", async function () {
+    await startSale();
+    await bnbFeed.setRoundData(2, 1);
+    await expect(
+      presale.connect(buyer).buyWithBNB({ value: ethers.parseEther("0.1") })
+    ).to.be.revertedWith("VoinPresale: invalid oracle round");
+
+    await bnbFeed.setRoundData(0, 0);
+    await expect(
+      presale.connect(buyer).buyWithBNB({ value: ethers.parseEther("0.1") })
+    ).to.be.revertedWith("VoinPresale: invalid oracle round");
+  });
+
+  it("rejects a Presale vesting address without deployed contract code", async function () {
+    const Presale = await ethers.getContractFactory("VoinPresale");
+    await expect(
+      Presale.deploy(treasury.address, owner.address, await bnbFeed.getAddress(), MAX_AGE)
+    ).to.be.revertedWith("VoinPresale: vesting is not contract");
+  });
+
+  it("rejects a Vesting token address without deployed contract code", async function () {
+    const Vesting = await ethers.getContractFactory("VoinVesting");
+    await expect(
+      Vesting.deploy(owner.address)
+    ).to.be.revertedWith("VoinVesting: token is not contract");
+  });
+
   it("rejects stale BNB oracle data", async function () {
     await startSale();
     await bnbFeed.setUpdatedAt(PRESALE_START - MAX_AGE - 1);
