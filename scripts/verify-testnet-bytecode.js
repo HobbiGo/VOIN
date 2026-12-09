@@ -56,6 +56,10 @@ async function main() {
 
   for (const [name] of CONTRACTS) {
     const artifact = await hre.artifacts.readArtifact(name);
+    const buildInfo = await hre.artifacts.getBuildInfo(artifact.sourceName + ":" + name);
+    if (!buildInfo) throw new Error("Compiler build info missing for " + name);
+    const deployedOutput = buildInfo.output.contracts[artifact.sourceName][name].evm.deployedBytecode;
+    const immutableReferences = deployedOutput.immutableReferences || {};
     const address = addresses[name];
     const deployed = await hre.ethers.provider.getCode(address);
     if (!deployed || deployed === "0x" || /^0x0*$/i.test(deployed)) {
@@ -65,12 +69,20 @@ async function main() {
     const result = compareRuntimeBytecode(
       artifact.deployedBytecode,
       deployed,
-      immutableByteOffsets(artifact),
+      immutableByteOffsets({ immutableReferences }),
     );
     if (!result.matches) {
       throw new Error(name + " SOURCE MISMATCH at " + address + ": " + result.reason);
     }
     console.log(name + ": BYTECODE MATCH — " + address);
+    if (name === "VoinVesting") {
+      const vesting = new hre.ethers.Contract(address, artifact.abi, hre.ethers.provider);
+      const linkedToken = await vesting.token();
+      if (linkedToken.toLowerCase() !== addresses.VoinToken.toLowerCase()) {
+        throw new Error("VoinVesting immutable token reference does not match VOIN_TOKEN_ADDRESS");
+      }
+      console.log("VoinVesting token reference: MATCH");
+    }
   }
 
   console.log("Read-only Testnet bytecode comparison completed. This does not replace an independent security audit.");
