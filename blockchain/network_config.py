@@ -1,7 +1,7 @@
 """Explicit BSC network selection for VOIN services.
 
 No network is selected implicitly. Callers must set VOIN_NETWORK to
-BSC_TESTNET or BSC_MAINNET. An explicitly supplied chain ID must match.
+BSC_TESTNET or BSC_MAINNET. Chain ID and RPC overrides are validated.
 """
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
@@ -31,18 +31,16 @@ _NETWORKS = {
 }
 
 
-def _read(source: Any, key: str) -> Optional[str]:
-    if isinstance(source, Mapping):
-        value = source.get(key)
-    else:
-        value = getattr(source, key, None)
-    if value is None:
-        return None
-    return str(value).strip()
+def _read(source: Any, *keys: str) -> Optional[str]:
+    for key in keys:
+        value = source.get(key) if isinstance(source, Mapping) else getattr(source, key, None)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return None
 
 
 def resolve_network_config(env: Any) -> NetworkConfig:
-    """Resolve an explicitly selected BSC network; reject empty/invalid config."""
+    """Resolve explicit BSC network; reject unknown, mismatched or unsafe config."""
     raw_network = _read(env, "VOIN_NETWORK")
     if not raw_network:
         raise ValueError("VOIN_NETWORK wajib dipilih: BSC_TESTNET atau BSC_MAINNET")
@@ -54,22 +52,22 @@ def resolve_network_config(env: Any) -> NetworkConfig:
         raise ValueError("VOIN_NETWORK tidak dikenal; gunakan BSC_TESTNET atau BSC_MAINNET")
 
     selected = _NETWORKS[network_key]
-    raw_chain_id = _read(env, "EXPECTED_CHAIN_ID")
+    raw_chain_id = _read(env, "EXPECTED_CHAIN_ID", "VOIN_CHAIN_ID")
     if raw_chain_id:
         try:
             configured_chain_id = int(raw_chain_id, 10)
         except (TypeError, ValueError) as exc:
-            raise ValueError("EXPECTED_CHAIN_ID harus berupa integer") from exc
+            raise ValueError("EXPECTED_CHAIN_ID/VOIN_CHAIN_ID harus berupa integer") from exc
         if configured_chain_id != selected.chain_id:
             raise ValueError(
                 f"Chain ID mismatch: {network_key} membutuhkan {selected.chain_id}, "
                 f"bukan {configured_chain_id}"
             )
 
-    rpc_override = _read(env, "BSC_RPC_URL")
+    rpc_override = _read(env, "BSC_RPC_URL", "VOIN_RPC_URL")
     rpc_url = rpc_override or selected.rpc_url
-    if not rpc_url.startswith(("https://", "http://")):
-        raise ValueError("BSC_RPC_URL harus berupa URL HTTP(S) yang valid")
+    if not rpc_url.startswith("https://"):
+        raise ValueError("RPC override wajib menggunakan HTTPS")
 
     return NetworkConfig(
         name=selected.name,
