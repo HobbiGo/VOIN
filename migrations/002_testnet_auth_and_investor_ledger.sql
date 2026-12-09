@@ -65,8 +65,9 @@ BEGIN
      OR p_expires > now() + interval '10 minutes' THEN
     RAISE EXCEPTION 'INVALID_AUTH_CHALLENGE';
   END IF;
-  IF (SELECT count(*) FROM customer_center.wallet_auth_attempts
-      WHERE wallet_address = p_wallet AND attempted_at > now() - interval '15 minutes') >= 10 THEN
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_wallet, 0));
+  IF (SELECT count(*) FROM customer_center.wallet_auth_challenges
+      WHERE wallet_address = p_wallet AND created_at > now() - interval '15 minutes') >= 10 THEN
     RAISE EXCEPTION 'AUTH_RATE_LIMITED';
   END IF;
   INSERT INTO customer_center.wallet_auth_challenges
@@ -80,6 +81,7 @@ CREATE OR REPLACE FUNCTION customer_center.consume_wallet_auth_attempt(
 ) RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, customer_center AS $$
 DECLARE v_row customer_center.wallet_auth_challenges%ROWTYPE;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_wallet, 0));
   SELECT * INTO v_row FROM customer_center.wallet_auth_challenges
    WHERE challenge_id = p_challenge_id AND wallet_address = p_wallet FOR UPDATE;
   IF NOT FOUND OR v_row.consumed OR v_row.expires_at <= now() OR v_row.attempt_count >= 5 THEN
@@ -165,5 +167,29 @@ END $$;
 
 -- The ledger is append-only for the application role. Ingestion must be performed
 -- only by a separately reviewed server verifier after validating the Testnet receipt.
-REVOKE UPDATE, DELETE, TRUNCATE ON customer_center.investor_ledger FROM PUBLIC;
+REVOKE ALL ON customer_center.wallet_auth_challenges FROM PUBLIC;
+REVOKE ALL ON customer_center.wallet_auth_attempts FROM PUBLIC;
+REVOKE ALL ON customer_center.customer_sessions FROM PUBLIC;
+REVOKE ALL ON customer_center.investor_ledger FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.create_wallet_auth_challenge(TEXT,TEXT,TEXT,TEXT,TIMESTAMPTZ) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.consume_wallet_auth_attempt(TEXT,TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.get_wallet_auth_challenge(TEXT,TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.consume_wallet_auth_challenge(TEXT,TEXT,TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.get_or_create_wallet_account(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.create_customer_session(TEXT,UUID,TIMESTAMPTZ) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.resolve_customer_session(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION customer_center.revoke_customer_session(TEXT) FROM PUBLIC;
+
+-- The role running this migration receives the minimum read/execute access
+-- required by node.py. Run as the dedicated Testnet application role.
+GRANT USAGE ON SCHEMA customer_center TO CURRENT_USER;
+GRANT SELECT ON customer_center.customer_accounts, customer_center.investor_ledger TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.create_wallet_auth_challenge(TEXT,TEXT,TEXT,TEXT,TIMESTAMPTZ) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.consume_wallet_auth_attempt(TEXT,TEXT) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.get_wallet_auth_challenge(TEXT,TEXT) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.consume_wallet_auth_challenge(TEXT,TEXT,TEXT) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.get_or_create_wallet_account(TEXT) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.create_customer_session(TEXT,UUID,TIMESTAMPTZ) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.resolve_customer_session(TEXT) TO CURRENT_USER;
+GRANT EXECUTE ON FUNCTION customer_center.revoke_customer_session(TEXT) TO CURRENT_USER;
 COMMIT;
