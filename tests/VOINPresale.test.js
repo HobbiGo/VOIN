@@ -121,7 +121,6 @@ describe("VOIN security suite", function () {
     await expect(presale.connect(buyer).buyWithToken(await paymentToken.getAddress(), amount))
       .to.emit(presale, "TokensPurchased");
     expect(await paymentToken.balanceOf(treasury.address)).to.equal(amount);
-    expect(await vesting.schedules(buyer.address)).to.include;
     expect((await vesting.schedules(buyer.address)).totalAllocated).to.equal(ethers.parseUnits("5000", 18));
   });
 
