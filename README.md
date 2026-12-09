@@ -37,3 +37,8 @@ Penjualan publik dibagi menjadi **10 Batch** untuk menjaga stabilitas harga dan 
 
 ## 🔒 Keamanan
 Jaringan ini menggunakan kombinasi validasi transaksi ECDSA (seperti Ethereum) dan ML-DSA (Post-Quantum) untuk memastikan keamanan data pengguna di masa depan.
+
+
+## Treasury configuration security
+
+The Founder/Company receiving wallet is configured only through the server-side `TREASURY_ADDRESS` environment variable. Do not add the address to public website assets, client-side configuration, public API responses, README examples, or browser dashboards. Never store a private key in this variable; it must contain only the public receiving address.

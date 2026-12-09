@@ -40,7 +40,6 @@
         </div>
 
         <div class="meta-bar" id="presaleMetaBar">
-            <div><strong>Treasury:</strong> <code id="explorerTreasury">0xAEb22359588A50e6F746004E66418Eb2c978dAA2</code></div>
             <div><strong>Network:</strong> <span id="explorerNetwork">BNB Smart Chain (56 / 97)</span></div>
             <div><strong>Presale Window:</strong> <span id="explorerSchedule">Dec 1, 2026 - Dec 31, 2028</span></div>
         </div>
@@ -56,13 +55,9 @@
             const cfg = typeof window.VOIN_PRESALE_CONFIG !== "undefined" ? window.VOIN_PRESALE_CONFIG : null;
             if (!cfg) return;
 
-            const treasuryEl = document.getElementById("explorerTreasury");
             const networkEl = document.getElementById("explorerNetwork");
             const scheduleEl = document.getElementById("explorerSchedule");
 
-            if (treasuryEl && cfg.treasuryAddress) {
-                treasuryEl.innerText = cfg.treasuryAddress;
-            }
             if (networkEl && cfg.networks?.bscMainnet && cfg.networks?.bscTestnet) {
                 networkEl.innerText = `${cfg.networks.bscMainnet.name} (${cfg.networks.bscMainnet.chainId} / ${cfg.networks.bscTestnet.chainId})`;
             }

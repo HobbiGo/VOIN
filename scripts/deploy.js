@@ -17,7 +17,10 @@ async function main() {
     throw new Error("VOIN_TOKEN_ADDRESS belum diisi di environment atau contract_config.js");
   }
 
-  const treasuryAddress = process.env.TREASURY_ADDRESS || VOIN_PRESALE_CONFIG.treasuryAddress;
+  const treasuryAddress = (process.env.TREASURY_ADDRESS || "").trim();
+  if (!treasuryAddress || !hre.ethers.isAddress(treasuryAddress)) {
+    throw new Error("TREASURY_ADDRESS wajib diisi sebagai environment variable yang valid.");
+  }
 
   // Contoh harga awal BNB dalam USD (skala 1e18), misal $600 = 600 * 10^18
   const initialBnbPriceUsd = hre.ethers.parseUnits(process.env.INITIAL_BNB_PRICE_USD || "600", 18);
