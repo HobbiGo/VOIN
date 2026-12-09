@@ -106,6 +106,58 @@ describe("VOIN security suite", function () {
     expect(await presale.walletSpentInBatchUsd(1, buyer.address)).to.equal(ethers.parseUnits("60", 18));
   });
 
+  it("allows a separate BNB payer and beneficiary and records both addresses", async function () {
+    await startSale();
+    const bnbAmount = ethers.parseEther("0.1");
+    const expectedVoin = ethers.parseUnits("6000", 18);
+
+    await expect(presale.connect(buyer).buyWithBNBFor(nextOwner.address, { value: bnbAmount }))
+      .to.emit(presale, "TokensPurchasedFor")
+      .withArgs(buyer.address, nextOwner.address, ethers.ZeroAddress, bnbAmount,
+        ethers.parseUnits("60", 18), expectedVoin, 1, await time.latest().then(x => x + 1));
+
+    expect((await vesting.schedules(nextOwner.address)).totalAllocated).to.equal(expectedVoin);
+    expect((await vesting.schedules(buyer.address)).totalAllocated).to.equal(0n);
+    expect(await presale.walletSpentInBatchUsd(1, nextOwner.address)).to.equal(ethers.parseUnits("60", 18));
+    expect(await presale.walletSpentInBatchUsd(1, buyer.address)).to.equal(0n);
+    expect(await presale.totalPurchasedVoinByWallet(nextOwner.address)).to.equal(expectedVoin);
+    expect(await presale.totalPurchasedVoinByWallet(buyer.address)).to.equal(0n);
+  });
+
+  it("applies purchase limits to the beneficiary across different payer wallets", async function () {
+    await startSale();
+    const oneBatchLimit = ethers.parseUnits("10000", 18);
+    const firstPayment = ethers.parseEther("10"); // $6,000 at the test feed price
+    const secondPayment = ethers.parseEther("7"); // $4,200; cumulative exceeds the $10,000 limit
+    await presale.connect(buyer).buyWithBNBFor(nextOwner.address, { value: firstPayment });
+    await expect(
+      presale.connect(treasury).buyWithBNBFor(nextOwner.address, { value: secondPayment })
+    ).to.be.revertedWith("VoinPresale: wallet batch limit exceeded");
+    expect(await presale.walletSpentInBatchUsd(1, nextOwner.address)).to.equal(ethers.parseUnits("6000", 18));
+    expect(await vesting.schedules(nextOwner.address).then(s => s.totalAllocated)).to.equal(ethers.parseUnits("600000", 18));
+    expect(oneBatchLimit).to.equal(ethers.parseUnits("10000", 18));
+  });
+
+  it("allows an ERC20 payer to assign allocation to another beneficiary", async function () {
+    await startSale();
+    const amount = 50n * 10n ** 6n;
+    await paymentToken.connect(buyer).approve(await presale.getAddress(), amount);
+    await expect(presale.connect(buyer).buyWithTokenFor(await paymentToken.getAddress(), amount, nextOwner.address))
+      .to.emit(presale, "TokensPurchasedFor")
+      .withArgs(buyer.address, nextOwner.address, await paymentToken.getAddress(), amount,
+        ethers.parseUnits("50", 18), ethers.parseUnits("5000", 18), 1, (await time.latest()) + 1);
+    expect((await vesting.schedules(nextOwner.address)).totalAllocated).to.equal(ethers.parseUnits("5000", 18));
+    expect((await vesting.schedules(buyer.address)).totalAllocated).to.equal(0n);
+  });
+
+  it("rejects a zero or contract beneficiary", async function () {
+    await startSale();
+    await expect(presale.connect(buyer).buyWithBNBFor(ethers.ZeroAddress, { value: ethers.parseEther("0.1") }))
+      .to.be.revertedWith("VoinPresale: zero beneficiary");
+    await expect(presale.connect(buyer).buyWithBNBFor(await presale.getAddress(), { value: ethers.parseEther("0.1") }))
+      .to.be.revertedWith("VoinPresale: invalid beneficiary");
+  });
+
   it("rejects stale BNB oracle data", async function () {
     await startSale();
     await bnbFeed.setUpdatedAt(PRESALE_START - MAX_AGE - 1);
