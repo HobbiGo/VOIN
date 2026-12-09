@@ -21,7 +21,7 @@ import time
 from security.storage import VOINStorageEngine
 
 DEFAULT_CHAIN_ID = 56
-_EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+_EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$", re.IGNORECASE)
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
 
