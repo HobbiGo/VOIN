@@ -24,11 +24,11 @@ def word(value):
     return format(value, "064x")
 
 
-def purchase_log(payment_token=ZERO, amount=10**18, usd=25 * 10**18):
+def purchase_log(payment_token=ZERO, amount=10**18, usd=25 * 10**18, voin=2500 * 10**18):
     data = "0x" + "".join([
         word(amount),
         word(usd),
-        word(2500 * 10**18),
+        word(voin),
         word(1),
         word(PRESALE_START_TIMESTAMP),
     ])
@@ -186,6 +186,19 @@ def test_verification_requires_matching_erc20_transfer(monkeypatch):
     assert result.valid is True
     assert result.payment_token == USDT
 
+
+
+def test_verification_rejects_entitlement_not_matching_batch_price(monkeypatch):
+    verifier = make_verifier()
+    patch_valid_chain(
+        monkeypatch,
+        verifier,
+        logs=[purchase_log(voin=2499 * 10**18)],
+    )
+
+    result = verifier.verify_presale_transaction(TX_HASH)
+    assert result.valid is False
+    assert "batch price" in result.reason.lower()
 
 def test_constructor_requires_durable_callbacks_and_allowed_assets():
     with pytest.raises(ValueError, match="callbacks"):
