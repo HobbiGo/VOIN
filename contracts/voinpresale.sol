@@ -3,7 +3,15 @@ pragma solidity ^0.8.20;
 
 interface IERC20Payment {
     function decimals() external view returns (uint8);
+    function balanceOf(address account) external view returns (uint256);
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
+}
+
+interface IPriceFeed {
+    function decimals() external view returns (uint8);
+    function latestRoundData() external view returns (
+        uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound
+    );
 }
 
 interface IVoinVestingTarget {
@@ -18,6 +26,11 @@ contract VoinPresale {
         bool active;
     }
 
+    struct PaymentFeed {
+        address feed;
+        uint32 maxAge;
+    }
+
     uint256 public constant TOTAL_BATCHES = 10;
     uint256 public constant BATCH_ALLOCATION_VOIN = 15_600_000 * 1e18;
     uint256 public constant MIN_PURCHASE_USD = 25 * 1e18;
@@ -26,22 +39,25 @@ contract VoinPresale {
     uint256 public constant PRESALE_END = 1861919999;
 
     address public owner;
+    address public pendingOwner;
     address public treasury;
     address public vestingContract;
     bool public paused;
-    uint256 public bnbPriceUsd;
     uint256 public currentBatch;
+    PaymentFeed public bnbUsdFeed;
+    uint256 private _entered = 1;
 
     mapping(uint256 => BatchInfo) public batches;
-    mapping(address => bool) public acceptedPaymentTokens;
+    mapping(address => PaymentFeed) public paymentFeeds;
     mapping(uint256 => mapping(address => uint256)) public walletSpentInBatchUsd;
     mapping(address => uint256) public totalPurchasedVoinByWallet;
 
     event TokensPurchased(address indexed buyer, address indexed paymentToken, uint256 amountPaidRaw, uint256 usdValue, uint256 voinAmount, uint256 indexed batchId, uint256 timestamp);
     event PausedUpdated(bool paused);
-    event BnbPriceUpdated(uint256 newPriceUsd);
-    event PaymentTokenUpdated(address indexed token, bool allowed);
-    event BatchActivated(uint256 indexed batchId, bool active);
+    event PriceFeedUpdated(address indexed paymentToken, address indexed feed, uint32 maxAge);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    event BatchAdvanced(uint256 indexed completedBatch, uint256 indexed nextBatch);
 
     modifier onlyOwner() {
         require(msg.sender == owner, "VoinPresale: not owner");
@@ -53,15 +69,21 @@ contract VoinPresale {
         _;
     }
 
-    constructor(address treasuryAddress, address vestingAddress, uint256 initialBnbPriceUsd) {
+    modifier nonReentrant() {
+        require(_entered == 1, "VoinPresale: reentrant call");
+        _entered = 2;
+        _;
+        _entered = 1;
+    }
+
+    constructor(address treasuryAddress, address vestingAddress, address bnbUsdFeedAddress, uint32 feedMaxAge) {
         require(treasuryAddress != address(0), "VoinPresale: zero treasury");
         require(vestingAddress != address(0), "VoinPresale: zero vesting");
-        require(initialBnbPriceUsd > 0, "VoinPresale: zero BNB price");
-
+        _validateFeed(bnbUsdFeedAddress, feedMaxAge);
         owner = msg.sender;
         treasury = treasuryAddress;
         vestingContract = vestingAddress;
-        bnbPriceUsd = initialBnbPriceUsd;
+        bnbUsdFeed = PaymentFeed({feed: bnbUsdFeedAddress, maxAge: feedMaxAge});
         currentBatch = 1;
 
         for (uint256 i = 1; i <= TOTAL_BATCHES; i++) {
@@ -69,93 +91,135 @@ contract VoinPresale {
                 voinPriceUsd: i * 1e16,
                 allocatedVoin: BATCH_ALLOCATION_VOIN,
                 soldVoin: 0,
-                active: (i == 1)
+                active: i == 1
             });
         }
+        emit OwnershipTransferred(address(0), msg.sender);
     }
 
-    function setPaused(bool _paused) external onlyOwner {
-        paused = _paused;
-        emit PausedUpdated(_paused);
+    function transferOwnership(address newOwner) external onlyOwner {
+        require(newOwner != address(0), "VoinPresale: zero owner");
+        pendingOwner = newOwner;
+        emit OwnershipTransferStarted(owner, newOwner);
     }
 
-    function setBnbPriceUsd(uint256 newPriceUsd) external onlyOwner {
-        require(newPriceUsd > 0, "VoinPresale: zero price");
-        bnbPriceUsd = newPriceUsd;
-        emit BnbPriceUpdated(newPriceUsd);
+    function acceptOwnership() external {
+        require(msg.sender == pendingOwner, "VoinPresale: not pending owner");
+        address oldOwner = owner;
+        owner = msg.sender;
+        pendingOwner = address(0);
+        emit OwnershipTransferred(oldOwner, msg.sender);
     }
 
-    function setPaymentToken(address tokenAddr, bool allowed) external onlyOwner {
-        require(tokenAddr != address(0), "VoinPresale: zero token");
-        acceptedPaymentTokens[tokenAddr] = allowed;
-        emit PaymentTokenUpdated(tokenAddr, allowed);
+    function setPaused(bool value) external onlyOwner {
+        paused = value;
+        emit PausedUpdated(value);
     }
 
-    function setBatchActive(uint256 batchId, bool active) external onlyOwner {
-        require(batchId >= 1 && batchId <= TOTAL_BATCHES, "VoinPresale: invalid batch");
-        batches[batchId].active = active;
-        if (active) currentBatch = batchId;
-        emit BatchActivated(batchId, active);
+    /// @notice Each accepted payment asset must have its own trusted USD feed.
+    function setPaymentTokenFeed(address token, address feed, uint32 maxAge) external onlyOwner {
+        require(token != address(0), "VoinPresale: zero token");
+        _validateFeed(feed, maxAge);
+        paymentFeeds[token] = PaymentFeed({feed: feed, maxAge: maxAge});
+        emit PriceFeedUpdated(token, feed, maxAge);
+    }
+
+    function removePaymentToken(address token) external onlyOwner {
+        delete paymentFeeds[token];
+        emit PriceFeedUpdated(token, address(0), 0);
     }
 
     function getRemainingBatchVoin(uint256 batchId) public view returns (uint256) {
         if (batchId < 1 || batchId > TOTAL_BATCHES) return 0;
-        BatchInfo memory b = batches[batchId];
-        if (b.soldVoin >= b.allocatedVoin) return 0;
-        return b.allocatedVoin - b.soldVoin;
+        BatchInfo memory batch = batches[batchId];
+        return batch.soldVoin >= batch.allocatedVoin ? 0 : batch.allocatedVoin - batch.soldVoin;
     }
 
     function getRemainingWalletQuotaUsd(address wallet, uint256 batchId) public view returns (uint256) {
         uint256 spent = walletSpentInBatchUsd[batchId][wallet];
-        if (spent >= MAX_PURCHASE_USD_PER_WALLET_PER_BATCH) return 0;
-        return MAX_PURCHASE_USD_PER_WALLET_PER_BATCH - spent;
+        return spent >= MAX_PURCHASE_USD_PER_WALLET_PER_BATCH
+            ? 0 : MAX_PURCHASE_USD_PER_WALLET_PER_BATCH - spent;
     }
 
-    function buyWithBNB() external payable whenNotPaused {
+    function buyWithBNB() external payable whenNotPaused nonReentrant {
         require(msg.value > 0, "VoinPresale: zero BNB");
-        uint256 usdValue = (msg.value * bnbPriceUsd) / 1e18;
-        (bool ok, ) = payable(treasury).call{value: msg.value}("");
-        require(ok, "VoinPresale: BNB transfer failed");
+        uint256 usdValue = _usdValue(msg.value, 18, bnbUsdFeed);
         _processPurchase(msg.sender, address(0), msg.value, usdValue);
+        (bool sent, ) = payable(treasury).call{value: msg.value}("");
+        require(sent, "VoinPresale: treasury transfer failed");
     }
 
-    function buyWithToken(address tokenAddress, uint256 tokenAmount) external whenNotPaused {
-        require(acceptedPaymentTokens[tokenAddress], "VoinPresale: token not accepted");
-        require(tokenAmount > 0, "VoinPresale: zero amount");
-        uint8 dec = IERC20Payment(tokenAddress).decimals();
-        require(dec <= 36, "VoinPresale: invalid decimals");
-        uint256 usdValue = (tokenAmount * 1e18) / (10 ** dec);
-        require(IERC20Payment(tokenAddress).transferFrom(msg.sender, treasury, tokenAmount), "VoinPresale: transferFrom failed");
-        _processPurchase(msg.sender, tokenAddress, tokenAmount, usdValue);
+    function buyWithToken(address token, uint256 amount) external whenNotPaused nonReentrant {
+        require(amount > 0, "VoinPresale: zero amount");
+        PaymentFeed memory feed = paymentFeeds[token];
+        require(feed.feed != address(0), "VoinPresale: payment token not configured");
+
+        uint8 tokenDecimals = IERC20Payment(token).decimals();
+        require(tokenDecimals <= 18, "VoinPresale: unsupported token decimals");
+        uint256 usdValue = _usdValue(amount, tokenDecimals, feed);
+
+        uint256 beforeBalance = IERC20Payment(token).balanceOf(treasury);
+        require(IERC20Payment(token).transferFrom(msg.sender, treasury, amount), "VoinPresale: transferFrom failed");
+        uint256 afterBalance = IERC20Payment(token).balanceOf(treasury);
+        require(afterBalance >= beforeBalance && afterBalance - beforeBalance == amount, "VoinPresale: fee or inexact transfer");
+
+        _processPurchase(msg.sender, token, amount, usdValue);
     }
 
-    function _processPurchase(address buyer, address paymentToken, uint256 amountPaidRaw, uint256 usdValue) internal {
+    function _processPurchase(address buyer, address paymentToken, uint256 amountPaid, uint256 usdValue) internal {
         require(block.timestamp >= PRESALE_START && block.timestamp <= PRESALE_END, "VoinPresale: outside presale schedule");
         require(usdValue >= MIN_PURCHASE_USD, "VoinPresale: below $25 minimum");
-
         uint256 batchId = currentBatch;
         require(batchId >= 1 && batchId <= TOTAL_BATCHES, "VoinPresale: all batches ended");
-        BatchInfo storage b = batches[batchId];
-        require(b.active, "VoinPresale: batch inactive");
 
-        uint256 newSpentUsd = walletSpentInBatchUsd[batchId][buyer] + usdValue;
-        require(newSpentUsd <= MAX_PURCHASE_USD_PER_WALLET_PER_BATCH, "VoinPresale: exceeds $10,000 batch limit");
+        BatchInfo storage batch = batches[batchId];
+        require(batch.active, "VoinPresale: current batch inactive");
+        uint256 newSpent = walletSpentInBatchUsd[batchId][buyer] + usdValue;
+        require(newSpent <= MAX_PURCHASE_USD_PER_WALLET_PER_BATCH, "VoinPresale: wallet batch limit exceeded");
 
-        uint256 voinAmount = (usdValue * 1e18) / b.voinPriceUsd;
+        uint256 voinAmount = (usdValue * 1e18) / batch.voinPriceUsd;
         require(voinAmount > 0, "VoinPresale: zero VOIN");
-        require(b.soldVoin + voinAmount <= b.allocatedVoin, "VoinPresale: batch quota exceeded");
+        require(batch.soldVoin + voinAmount <= batch.allocatedVoin, "VoinPresale: batch quota exceeded");
 
-        walletSpentInBatchUsd[batchId][buyer] = newSpentUsd;
-        b.soldVoin += voinAmount;
+        walletSpentInBatchUsd[batchId][buyer] = newSpent;
+        batch.soldVoin += voinAmount;
         totalPurchasedVoinByWallet[buyer] += voinAmount;
 
-        if (b.soldVoin == b.allocatedVoin && batchId < TOTAL_BATCHES) {
-            b.active = false;
-            currentBatch = batchId + 1;
-            batches[currentBatch].active = true;
+        if (batch.soldVoin == batch.allocatedVoin) {
+            batch.active = false;
+            if (batchId < TOTAL_BATCHES) {
+                currentBatch = batchId + 1;
+                batches[currentBatch].active = true;
+                emit BatchAdvanced(batchId, currentBatch);
+            } else {
+                currentBatch = TOTAL_BATCHES + 1;
+                emit BatchAdvanced(batchId, 0);
+            }
         }
 
         IVoinVestingTarget(vestingContract).addAllocation(buyer, batchId, voinAmount);
-        emit TokensPurchased(buyer, paymentToken, amountPaidRaw, usdValue, voinAmount, batchId, block.timestamp);
+        emit TokensPurchased(buyer, paymentToken, amountPaid, usdValue, voinAmount, batchId, block.timestamp);
+    }
+
+    function _usdValue(uint256 amount, uint8 assetDecimals, PaymentFeed memory feed)
+        internal view returns (uint256)
+    {
+        (, int256 answer, , uint256 updatedAt, uint80 answeredInRound) = IPriceFeed(feed.feed).latestRoundData();
+        require(answer > 0, "VoinPresale: invalid oracle answer");
+        require(updatedAt != 0 && updatedAt <= block.timestamp, "VoinPresale: invalid oracle timestamp");
+        require(block.timestamp - updatedAt <= feed.maxAge, "VoinPresale: stale oracle price");
+        require(answeredInRound > 0, "VoinPresale: incomplete oracle round");
+
+        uint8 feedDecimals = IPriceFeed(feed.feed).decimals();
+        require(feedDecimals <= 18, "VoinPresale: unsupported feed decimals");
+        uint256 normalizedPrice = uint256(answer) * (10 ** (18 - feedDecimals));
+        return (amount * normalizedPrice) / (10 ** assetDecimals);
+    }
+
+    function _validateFeed(address feed, uint32 maxAge) internal view {
+        require(feed != address(0), "VoinPresale: zero feed");
+        require(maxAge > 0, "VoinPresale: zero max age");
+        // Fail early if this address does not expose the expected Chainlink interface.
+        require(IPriceFeed(feed).decimals() <= 18, "VoinPresale: unsupported feed decimals");
     }
 }
