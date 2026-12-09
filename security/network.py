@@ -636,5 +636,5 @@ class VOINNetworkSecurityEngine:
                 self.storage_engine is not None
             ),
             "p2p_network": False,
-            "status": "READY_FOR_TESTING"
+            "status": get_network_context()["status"]
         }
