@@ -81,6 +81,7 @@ contract VoinPresale {
     constructor(address treasuryAddress, address vestingAddress, address bnbUsdFeedAddress, uint32 feedMaxAge) {
         require(treasuryAddress != address(0), "VoinPresale: zero treasury");
         require(vestingAddress != address(0), "VoinPresale: zero vesting");
+        require(vestingAddress.code.length > 0, "VoinPresale: vesting is not contract");
         _validateFeed(bnbUsdFeedAddress, feedMaxAge);
         owner = msg.sender;
         treasury = treasuryAddress;
@@ -246,7 +247,9 @@ contract VoinPresale {
     function _usdValue(uint256 amount, uint8 assetDecimals, PaymentFeed memory feed)
         internal view returns (uint256)
     {
-        (, int256 answer, , uint256 updatedAt, ) = IPriceFeed(feed.feed).latestRoundData();
+        (uint80 roundId, int256 answer, , uint256 updatedAt, uint80 answeredInRound) =
+            IPriceFeed(feed.feed).latestRoundData();
+        require(roundId > 0 && answeredInRound >= roundId, "VoinPresale: invalid oracle round");
         require(answer > 0, "VoinPresale: invalid oracle answer");
         require(updatedAt != 0 && updatedAt <= block.timestamp, "VoinPresale: invalid oracle timestamp");
         require(block.timestamp - updatedAt <= feed.maxAge, "VoinPresale: stale oracle price");
