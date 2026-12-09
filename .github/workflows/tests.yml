@@ -37,6 +37,9 @@ jobs:
       - name: Check Cloudflare Worker JavaScript syntax
         run: node --input-type=module --check < security/worker.js
 
+      - name: Check read-only bytecode verifier syntax
+        run: node --check scripts/verify-testnet-bytecode.js
+
       - name: Run Cloudflare Worker tests
         run: node --test tests/worker.test.mjs
 
