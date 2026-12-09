@@ -20,13 +20,15 @@ It does not establish P2P connections
 or cryptographically authenticate peers.
 """
 
+from security.network_context import get_network_context
+
+
 import copy
 import ipaddress
 import re
 import time
 from urllib.parse import urlparse
 
-DEFAULT_CHAIN_ID = 56
 ZERO_PEER_ID = "0x" + ("0" * 40)
 
 
@@ -621,7 +623,7 @@ class VOINNetworkSecurityEngine:
         return {
             "engine": "VOIN Network Security Engine",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "peer_identity_validation": True,
             "trusted_peer_management": True,
             "endpoint_validation": True,
