@@ -21,8 +21,6 @@ def select_bsc_testnet(monkeypatch):
     monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
 
 
-import pytest
-
 from security.api import VOINSecurityAPIEngine
 
 
