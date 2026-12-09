@@ -53,6 +53,7 @@ contract VoinPresale {
     mapping(address => uint256) public totalPurchasedVoinByWallet;
 
     event TokensPurchased(address indexed buyer, address indexed paymentToken, uint256 amountPaidRaw, uint256 usdValue, uint256 voinAmount, uint256 indexed batchId, uint256 timestamp);
+    event TokensPurchasedFor(address indexed payer, address indexed beneficiary, address indexed paymentToken, uint256 amountPaidRaw, uint256 usdValue, uint256 voinAmount, uint256 batchId, uint256 timestamp);
     event PausedUpdated(bool paused);
     event PriceFeedUpdated(address indexed paymentToken, address indexed feed, uint32 maxAge);
     event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
@@ -141,16 +142,38 @@ contract VoinPresale {
             ? 0 : MAX_PURCHASE_USD_PER_WALLET_PER_BATCH - spent;
     }
 
+    /// @notice Purchase for the caller's own receiving wallet.
     function buyWithBNB() external payable whenNotPaused nonReentrant {
+        _buyWithBNBFor(msg.sender);
+    }
+
+    /// @notice Pay with BNB while assigning the VOIN allocation to a separate beneficiary wallet.
+    function buyWithBNBFor(address beneficiary) external payable whenNotPaused nonReentrant {
+        _buyWithBNBFor(beneficiary);
+    }
+
+    function _buyWithBNBFor(address beneficiary) internal {
         require(msg.value > 0, "VoinPresale: zero BNB");
+        _validateBeneficiary(beneficiary);
         uint256 usdValue = _usdValue(msg.value, 18, bnbUsdFeed);
-        _processPurchase(msg.sender, address(0), msg.value, usdValue);
+        _processPurchase(msg.sender, beneficiary, address(0), msg.value, usdValue);
         (bool sent, ) = payable(treasury).call{value: msg.value}("");
         require(sent, "VoinPresale: treasury transfer failed");
     }
 
+    /// @notice Purchase with an ERC20 payment token for the caller's own receiving wallet.
     function buyWithToken(address token, uint256 amount) external whenNotPaused nonReentrant {
+        _buyWithTokenFor(token, amount, msg.sender);
+    }
+
+    /// @notice Pay with an ERC20 token while assigning the VOIN allocation to a separate beneficiary wallet.
+    function buyWithTokenFor(address token, uint256 amount, address beneficiary) external whenNotPaused nonReentrant {
+        _buyWithTokenFor(token, amount, beneficiary);
+    }
+
+    function _buyWithTokenFor(address token, uint256 amount, address beneficiary) internal {
         require(amount > 0, "VoinPresale: zero amount");
+        _validateBeneficiary(beneficiary);
         PaymentFeed memory feed = paymentFeeds[token];
         require(feed.feed != address(0), "VoinPresale: payment token not configured");
 
@@ -163,10 +186,22 @@ contract VoinPresale {
         uint256 afterBalance = IERC20Payment(token).balanceOf(treasury);
         require(afterBalance >= beforeBalance && afterBalance - beforeBalance == amount, "VoinPresale: fee or inexact transfer");
 
-        _processPurchase(msg.sender, token, amount, usdValue);
+        _processPurchase(msg.sender, beneficiary, token, amount, usdValue);
     }
 
-    function _processPurchase(address buyer, address paymentToken, uint256 amountPaid, uint256 usdValue) internal {
+    function _validateBeneficiary(address beneficiary) internal view {
+        require(beneficiary != address(0), "VoinPresale: zero beneficiary");
+        require(beneficiary != address(this), "VoinPresale: invalid beneficiary");
+        require(beneficiary != vestingContract, "VoinPresale: invalid beneficiary");
+    }
+
+    function _processPurchase(
+        address payer,
+        address beneficiary,
+        address paymentToken,
+        uint256 amountPaid,
+        uint256 usdValue
+    ) internal {
         require(block.timestamp >= PRESALE_START && block.timestamp <= PRESALE_END, "VoinPresale: outside presale schedule");
         require(usdValue >= MIN_PURCHASE_USD, "VoinPresale: below $25 minimum");
         uint256 batchId = currentBatch;
@@ -174,16 +209,19 @@ contract VoinPresale {
 
         BatchInfo storage batch = batches[batchId];
         require(batch.active, "VoinPresale: current batch inactive");
-        uint256 newSpent = walletSpentInBatchUsd[batchId][buyer] + usdValue;
+
+        // Purchase limits and token entitlements are keyed to the receiving wallet,
+        // not the wallet that happens to submit the payment transaction.
+        uint256 newSpent = walletSpentInBatchUsd[batchId][beneficiary] + usdValue;
         require(newSpent <= MAX_PURCHASE_USD_PER_WALLET_PER_BATCH, "VoinPresale: wallet batch limit exceeded");
 
         uint256 voinAmount = (usdValue * 1e18) / batch.voinPriceUsd;
         require(voinAmount > 0, "VoinPresale: zero VOIN");
         require(batch.soldVoin + voinAmount <= batch.allocatedVoin, "VoinPresale: batch quota exceeded");
 
-        walletSpentInBatchUsd[batchId][buyer] = newSpent;
+        walletSpentInBatchUsd[batchId][beneficiary] = newSpent;
         batch.soldVoin += voinAmount;
-        totalPurchasedVoinByWallet[buyer] += voinAmount;
+        totalPurchasedVoinByWallet[beneficiary] += voinAmount;
 
         if (batch.soldVoin == batch.allocatedVoin) {
             batch.active = false;
@@ -197,8 +235,11 @@ contract VoinPresale {
             }
         }
 
-        IVoinVestingTarget(vestingContract).addAllocation(buyer, batchId, voinAmount);
-        emit TokensPurchased(buyer, paymentToken, amountPaid, usdValue, voinAmount, batchId, block.timestamp);
+        IVoinVestingTarget(vestingContract).addAllocation(beneficiary, batchId, voinAmount);
+        // Keep the legacy event for existing indexers; the new event explicitly
+        // separates the payer from the wallet entitled to receive the VOIN.
+        emit TokensPurchased(payer, paymentToken, amountPaid, usdValue, voinAmount, batchId, block.timestamp);
+        emit TokensPurchasedFor(payer, beneficiary, paymentToken, amountPaid, usdValue, voinAmount, batchId, block.timestamp);
     }
 
     function _usdValue(uint256 amount, uint8 assetDecimals, PaymentFeed memory feed)
