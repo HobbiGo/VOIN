@@ -1,4 +1,6 @@
 const VOIN_PRESALE_CONFIG = {
+  // Public API origin. Leave empty only when /api is reverse-proxied on this same origin.
+  apiBaseUrl: "",
   totalSupply: "260000000",
   totalPresaleVoinAllocation: "156000000",
   schedule: {
