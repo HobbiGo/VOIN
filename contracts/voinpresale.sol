@@ -37,6 +37,7 @@ contract VoinPresale {
     uint256 public constant MAX_PURCHASE_USD_PER_WALLET_PER_BATCH = 10_000 * 1e18;
     uint256 public constant PRESALE_START = 1796083200;
     uint256 public constant PRESALE_END = 1861919999;
+    uint32 public constant MAX_ORACLE_AGE = 1 days;
 
     address public owner;
     address public pendingOwner;
@@ -245,12 +246,10 @@ contract VoinPresale {
     function _usdValue(uint256 amount, uint8 assetDecimals, PaymentFeed memory feed)
         internal view returns (uint256)
     {
-        (uint80 roundId, int256 answer, , uint256 updatedAt, uint80 answeredInRound) = IPriceFeed(feed.feed).latestRoundData();
+        (, int256 answer, , uint256 updatedAt, ) = IPriceFeed(feed.feed).latestRoundData();
         require(answer > 0, "VoinPresale: invalid oracle answer");
         require(updatedAt != 0 && updatedAt <= block.timestamp, "VoinPresale: invalid oracle timestamp");
         require(block.timestamp - updatedAt <= feed.maxAge, "VoinPresale: stale oracle price");
-        require(answeredInRound >= roundId, "VoinPresale: incomplete oracle round");
-
         uint8 feedDecimals = IPriceFeed(feed.feed).decimals();
         require(feedDecimals <= 18, "VoinPresale: unsupported feed decimals");
         uint256 normalizedPrice = uint256(answer) * (10 ** (18 - feedDecimals));
@@ -260,6 +259,8 @@ contract VoinPresale {
     function _validateFeed(address feed, uint32 maxAge) internal view {
         require(feed != address(0), "VoinPresale: zero feed");
         require(maxAge > 0, "VoinPresale: zero max age");
+        require(maxAge <= MAX_ORACLE_AGE, "VoinPresale: max age too high");
+        require(feed.code.length > 0, "VoinPresale: feed is not contract");
         // Fail early if this address does not expose the expected Chainlink interface.
         require(IPriceFeed(feed).decimals() <= 18, "VoinPresale: unsupported feed decimals");
     }
