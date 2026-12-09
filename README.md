@@ -42,3 +42,20 @@ Jaringan ini menggunakan kombinasi validasi transaksi ECDSA (seperti Ethereum) d
 ## Treasury configuration security
 
 The Founder/Company receiving wallet is configured only through the server-side `TREASURY_ADDRESS` environment variable. Do not add the address to public website assets, client-side configuration, public API responses, README examples, or browser dashboards. Never store a private key in this variable; it must contain only the public receiving address.
+
+
+## Investor wallet session and dashboard synchronization
+
+The investor dashboard uses a server-side wallet challenge/session flow:
+
+- Configure `VOIN_PUBLIC_DOMAIN` to the exact public hostname serving the investor portal (hostname only, without scheme or path).
+- Set `INVESTOR_COOKIE_SECURE=true` when served over HTTPS.
+- The browser requests a one-time challenge, signs the message with the connected wallet, and sends the signature to the server for verification.
+- The server stores only a hash of the session token. The raw token is delivered in an HttpOnly, Secure (when configured), SameSite=Strict cookie.
+- Dashboard purchase history is read from the server-side verified transaction ledger and is scoped to the authenticated wallet. Browser storage is not an authoritative purchase record.
+- `POST /api/wallet/logout` revokes the current device session. `POST /api/wallet/logout-all` revokes all active VOIN dashboard sessions for the authenticated wallet.
+- `GET /api/investor/summary` returns verified ledger totals and purchase rows. Wei values are also returned as strings to preserve integer precision.
+
+Wallet authentication is not a blockchain payment. It must never request a private key or seed phrase. A purchase must still be explicitly approved in the wallet and independently verified on BSC Mainnet before any dashboard credit is shown.
+
+**Preview-only status:** do not enable real-money purchases until the presale contract's actual payment-token transfer and Treasury recipient are proven from on-chain logs, the ledger write path is made atomic, and the full CI plus Render Preview tests pass.
