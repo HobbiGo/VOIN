@@ -7,10 +7,9 @@ Backend: dilithium-py (pure Python, untuk tahap edukasi/pengembangan).
 Untuk produksi: ganti backend ke liboqs-python (C-backed).
 """
 
-from security.network_context import get_network_context
-
-
 from __future__ import annotations
+
+from security.network_context import get_network_context
 
 import os
 from typing import Tuple
