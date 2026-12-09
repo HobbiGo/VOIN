@@ -3,6 +3,7 @@ import time
 import secrets
 import hashlib
 import json
+import os
 import re
 
 
@@ -77,7 +78,7 @@ if __name__ == "__main__":
     voin = VOINIdentity()
 
     identity = voin.create_identity(
-        wallet_address="0xAEb22359588A50e6F746004E66418Eb2c978dAA2",
+        wallet_address=os.getenv("VOIN_IDENTITY_WALLET_ADDRESS", ""),
         network="BSC"
     )
 
