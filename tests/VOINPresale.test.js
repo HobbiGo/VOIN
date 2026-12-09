@@ -96,6 +96,36 @@ describe("VOIN security suite", function () {
     ).to.be.revertedWith("VoinVesting: not allocator");
   });
 
+  it("blocks BNB and ERC20 purchases while paused and resumes after unpause", async function () {
+    await startSale();
+    const bnbAmount = ethers.parseEther("0.1");
+    const tokenAmount = 50n * 10n ** 6n;
+
+    await expect(presale.connect(buyer).setPaused(true))
+      .to.be.revertedWith("VoinPresale: not owner");
+
+    await presale.setPaused(true);
+    expect(await presale.paused()).to.equal(true);
+
+    await expect(
+      presale.connect(buyer).buyWithBNB({ value: bnbAmount })
+    ).to.be.revertedWith("VoinPresale: paused");
+
+    await paymentToken.connect(buyer).approve(await presale.getAddress(), tokenAmount);
+    await expect(
+      presale.connect(buyer).buyWithToken(await paymentToken.getAddress(), tokenAmount)
+    ).to.be.revertedWith("VoinPresale: paused");
+
+    expect(await paymentToken.balanceOf(treasury.address)).to.equal(0n);
+    expect(await vesting.totalAllocated()).to.equal(0n);
+
+    await presale.setPaused(false);
+    expect(await presale.paused()).to.equal(false);
+    await expect(
+      presale.connect(buyer).buyWithBNB({ value: bnbAmount })
+    ).to.emit(presale, "TokensPurchased");
+  });
+
   it("records BNB purchase using a fresh Chainlink-style USD feed", async function () {
     await startSale();
     const bnbAmount = ethers.parseEther("0.1");
@@ -164,12 +194,46 @@ describe("VOIN security suite", function () {
     expect((await vesting.schedules(buyer.address)).totalAllocated).to.equal(0n);
   });
 
-  it("rejects a zero or contract beneficiary", async function () {
+  it("rejects zero, presale, and vesting contract beneficiaries", async function () {
     await startSale();
     await expect(presale.connect(buyer).buyWithBNBFor(ethers.ZeroAddress, { value: ethers.parseEther("0.1") }))
       .to.be.revertedWith("VoinPresale: zero beneficiary");
     await expect(presale.connect(buyer).buyWithBNBFor(await presale.getAddress(), { value: ethers.parseEther("0.1") }))
       .to.be.revertedWith("VoinPresale: invalid beneficiary");
+    await expect(presale.connect(buyer).buyWithBNBFor(await vesting.getAddress(), { value: ethers.parseEther("0.1") }))
+      .to.be.revertedWith("VoinPresale: invalid beneficiary");
+  });
+
+  it("rejects oracle configurations above the one-day maximum age", async function () {
+    await expect(
+      presale.setPaymentTokenFeed(
+        await paymentToken.getAddress(),
+        await paymentFeed.getAddress(),
+        MAX_AGE + 1
+      )
+    ).to.be.revertedWith("VoinPresale: max age too high");
+
+    const Presale = await ethers.getContractFactory("VoinPresale");
+    await expect(
+      Presale.deploy(
+        treasury.address,
+        await vesting.getAddress(),
+        await bnbFeed.getAddress(),
+        MAX_AGE + 1
+      )
+    ).to.be.revertedWith("VoinPresale: max age too high");
+  });
+
+  it("rejects oracle addresses without deployed contract code", async function () {
+    const Presale = await ethers.getContractFactory("VoinPresale");
+    await expect(
+      Presale.deploy(
+        treasury.address,
+        await vesting.getAddress(),
+        owner.address,
+        MAX_AGE
+      )
+    ).to.be.revertedWith("VoinPresale: feed is not contract");
   });
 
   it("rejects stale BNB oracle data", async function () {
