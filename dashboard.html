@@ -561,6 +561,10 @@
             }
 
             try {
+                const connectedChain = await window.ethereum.request({ method: "eth_chainId" });
+                if (Number.parseInt(connectedChain, 16) !== 97) {
+                    throw new Error("Switch the wallet to BNB Smart Chain Testnet (Chain ID 97) before signing in.");
+                }
                 const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
                 const active = (accounts && accounts[0]) ? accounts[0] : "";
                 if (!active || active.toLowerCase() !== addr.toLowerCase()) {
@@ -863,6 +867,9 @@
             }
         }
 
+        // Discard stale browser-only wallet labels; the HttpOnly server session restores identity.
+        localStorage.removeItem(STORAGE_WALLET_KEY);
+        localStorage.removeItem(STORAGE_PROVIDER_KEY);
         renderInvestorDashboard();
         refreshLiveData();
         restoreCustomerSession();
