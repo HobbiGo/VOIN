@@ -459,11 +459,9 @@ class PresaleService:
                 if norm_tx in self.used_tx_hashes:
                     return 409, {"status": "error", "reason": "Transaction hash has already been processed."}
 
-                existing_spent_wei = int(round(already_spent_usd * (10**18)))
                 ver = self.verifier.verify_presale_transaction(
                     tx_hash=norm_tx,
                     expected_buyer=wallet,
-                    existing_batch_spent_usd_wei=existing_spent_wei,
                 )
                 if not ver.valid:
                     return 400, {
