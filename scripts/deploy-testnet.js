@@ -25,15 +25,6 @@ async function main() {
     throw new Error("ORACLE_MAX_AGE_SECONDS harus antara 1 dan 86400.");
   }
 
-  const vestingStartInput = process.env.VESTING_START_TIMESTAMP;
-  if (!vestingStartInput || !/^\d+$/.test(vestingStartInput)) {
-    throw new Error("VESTING_START_TIMESTAMP wajib diisi dengan Unix timestamp awal distribusi resmi. Tidak memakai tanggal mulai Presale.");
-  }
-  const vestingStart = Number(vestingStartInput);
-  if (!Number.isSafeInteger(vestingStart) || vestingStart <= VOIN_PRESALE_CONFIG.schedule.endTimestampUtc) {
-    throw new Error("VESTING_START_TIMESTAMP harus setelah tanggal akhir Presale yang ditetapkan.");
-  }
-
   const vestingDuration = Number(process.env.VESTING_DURATION_SECONDS || 365 * 24 * 60 * 60);
   if (!Number.isSafeInteger(vestingDuration) || vestingDuration <= 0) {
     throw new Error("VESTING_DURATION_SECONDS tidak valid.");
@@ -42,7 +33,6 @@ async function main() {
   console.log("BSC Testnet chain:", network.chainId.toString());
   console.log("Deployer/Treasury:", deployer.address);
   console.log("BNB/USD feed:", feedAddress, "max age:", feedMaxAge);
-  console.log("Vesting starts at:", new Date(vestingStart * 1000).toISOString());
 
   const Token = await hre.ethers.getContractFactory("VoinToken");
   const token = await Token.deploy(treasuryAddress);
@@ -50,11 +40,7 @@ async function main() {
   const tokenAddress = await token.getAddress();
 
   const Vesting = await hre.ethers.getContractFactory("VoinVesting");
-  const vesting = await Vesting.deploy(
-    tokenAddress,
-    vestingStart,
-    vestingDuration
-  );
+  const vesting = await Vesting.deploy(tokenAddress);
   await vesting.waitForDeployment();
   const vestingAddress = await vesting.getAddress();
 
@@ -79,6 +65,7 @@ async function main() {
   console.log("VoinVesting:", vestingAddress);
   console.log("VoinPresale:", presaleAddress);
   console.log("Vesting funded:", hre.ethers.formatUnits(balance, 18), "VOIN");
+  console.log("Vesting 3-Term schedule: configure once after presale closes and reconciliation/notice is complete.");
   console.log("Deployment Testnet selesai. Simpan alamat dan transaction hash secara lokal.");
 }
 
