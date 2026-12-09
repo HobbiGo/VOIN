@@ -1,7 +1,5 @@
-// VOIN Cloudflare Worker — BSC Mainnet (Chain ID 56)
+// VOIN Cloudflare Worker — explicit BSC network selection only.
 
-const DEFAULT_CONTRACT = "0xf6e7a0cd45e0f98b383273888c79ae548a4abb05";
-const DEFAULT_CHAIN_ID = 56; // BSC Mainnet
 const PLANNED_MAX_SUPPLY = 260_000_000;
 const MAINNET_EXPLORER_BASE = "https://bscscan.com";
 const TESTNET_EXPLORER_BASE = "https://testnet.bscscan.com";
@@ -16,16 +14,23 @@ function escapeHtml(value) {
 }
 
 function resolveChainId(env) {
+  const network = String(env?.VOIN_NETWORK || "").trim().toUpperCase();
+  const expected = network === "BSC_TESTNET" || network === "TESTNET"
+    ? 97
+    : network === "BSC_MAINNET" || network === "MAINNET"
+      ? 56
+      : null;
+  if (expected === null) return null;
+
   const raw = env?.VOIN_CHAIN_ID;
-  const parsed = raw === undefined || raw === null || String(raw).trim() === ""
-    ? DEFAULT_CHAIN_ID
-    : Number(raw);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_CHAIN_ID;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return expected;
+  const configured = Number(raw);
+  return Number.isInteger(configured) && configured === expected ? expected : null;
 }
 
 function resolveContractAddress(env) {
-  const candidate = String(env?.VOIN_CONTRACT_ADDRESS || DEFAULT_CONTRACT).trim();
-  return /^0x[0-9a-fA-F]{40}$/.test(candidate) ? candidate : DEFAULT_CONTRACT;
+  const candidate = String(env?.VOIN_CONTRACT_ADDRESS || "").trim();
+  return /^0x[0-9a-fA-F]{40}$/.test(candidate) ? candidate : null;
 }
 
 function getNetworkLabel(chainId) {
@@ -55,13 +60,19 @@ function handleApi(request, env, url) {
   const path = url.pathname;
   const chainId = resolveChainId(env);
   const contractAddress = resolveContractAddress(env);
+  if (chainId === null || contractAddress === null) {
+    return jsonResponse({
+      ok: false,
+      error: "Network configuration invalid. Set VOIN_NETWORK explicitly, matching VOIN_CHAIN_ID, and a valid VOIN_CONTRACT_ADDRESS.",
+    }, 503);
+  }
   const networkName = getNetworkLabel(chainId);
 
   if (path === "/api/health") {
     return jsonResponse({
       ok: true,
       service: "voin-worker",
-      mode: env.VOIN_ENV_MODE || "mainnet",
+      mode: env.VOIN_NETWORK,
       chain_id: chainId,
       timestamp: new Date().toISOString(),
     });
@@ -370,6 +381,12 @@ export default {
 
     const contractAddress = resolveContractAddress(env);
     const chainId = resolveChainId(env);
+    if (chainId === null || contractAddress === null) {
+      return new Response(
+        "Configuration error: set VOIN_NETWORK explicitly (BSC_TESTNET or BSC_MAINNET), a matching VOIN_CHAIN_ID, and a valid VOIN_CONTRACT_ADDRESS.",
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     const html = renderHtml(projectId, contractAddress, chainId);
 
     return new Response(request.method === "HEAD" ? null : html, {
