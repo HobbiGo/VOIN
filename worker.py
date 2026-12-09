@@ -26,21 +26,50 @@ except Exception:
     VerificationResult = None
 
 
-def build_presale_verifier(env):
+def build_presale_verifier(
+    env,
+    *,
+    is_tx_hash_used=None,
+    get_batch_spent_usd_wei=None,
+):
     if resolve_network_config is None or BlockchainTransactionVerifier is None:
         raise RuntimeError("Network configuration or transaction verifier is unavailable")
+
+    # These callbacks must be backed by durable storage with unique tx-hash
+    # constraints and atomic beneficiary/batch quota updates.
+    if not callable(is_tx_hash_used) or not callable(get_batch_spent_usd_wei):
+        raise RuntimeError(
+            "Presale verification is disabled until durable replay and quota "
+            "database callbacks are injected."
+        )
 
     network = resolve_network_config(env)
     presale_contract = getattr(env, "VOIN_PRESALE_CONTRACT", None) or ""
     treasury_address = getattr(env, "TREASURY_ADDRESS", None) or ""
+    event_topic = getattr(env, "VOIN_TOKENS_PURCHASED_FOR_TOPIC0", None) or ""
+    if not presale_contract:
+        raise ValueError("VOIN_PRESALE_CONTRACT wajib dikonfigurasi")
     if not treasury_address:
-        raise ValueError("TREASURY_ADDRESS wajib dikonfigurasi untuk jaringan terpilih")
+        raise ValueError("TREASURY_ADDRESS wajib dikonfigurasi")
+    if not event_topic:
+        raise ValueError("VOIN_TOKENS_PURCHASED_FOR_TOPIC0 wajib dikonfigurasi")
+
+    raw_tokens = getattr(env, "VOIN_ALLOWED_PAYMENT_TOKENS", None) or ""
+    allowed_tokens = {
+        token.strip().lower()
+        for token in str(raw_tokens).split(",")
+        if token.strip()
+    }
 
     return BlockchainTransactionVerifier(
         rpc_url=network.rpc_url,
         presale_contract_address=presale_contract,
         treasury_address=treasury_address,
         expected_chain_id=network.chain_id,
+        tokens_purchased_for_topic0=event_topic,
+        allowed_payment_tokens=allowed_tokens,
+        is_tx_hash_used=is_tx_hash_used,
+        get_batch_spent_usd_wei=get_batch_spent_usd_wei,
     )
 
 
@@ -48,27 +77,37 @@ def verify_presale_tx_hash(
     env,
     tx_hash: str,
     expected_buyer: str | None = None,
-    existing_batch_spent_usd_wei: int = 0,
+    expected_beneficiary: str | None = None,
+    *,
+    is_tx_hash_used=None,
+    get_batch_spent_usd_wei=None,
 ) -> dict:
-    verifier = build_presale_verifier(env)
-    if verifier is None:
+    try:
+        verifier = build_presale_verifier(
+            env,
+            is_tx_hash_used=is_tx_hash_used,
+            get_batch_spent_usd_wei=get_batch_spent_usd_wei,
+        )
+        result = verifier.verify_presale_transaction(
+            tx_hash=tx_hash,
+            expected_buyer=expected_buyer,
+            expected_beneficiary=expected_beneficiary,
+        )
+    except Exception as exc:
         return {
             "valid": False,
             "tx_hash": tx_hash,
-            "reason": "BlockchainTransactionVerifier unavailable in current runtime",
+            "reason": str(exc),
         }
 
-    result = verifier.verify_presale_transaction(
-        tx_hash=tx_hash,
-        expected_buyer=expected_buyer,
-        existing_batch_spent_usd_wei=existing_batch_spent_usd_wei,
-    )
     return {
         "valid": result.valid,
         "tx_hash": result.tx_hash,
         "chain_id": result.chain_id,
         "block_number": result.block_number,
         "buyer": result.buyer,
+        "payer": result.payer,
+        "beneficiary": result.beneficiary,
         "payment_token": result.payment_token,
         "amount_paid_raw": result.amount_paid_raw,
         "usd_value_wei": result.usd_value_wei,
@@ -77,7 +116,6 @@ def verify_presale_tx_hash(
         "timestamp": result.timestamp,
         "reason": result.reason,
     }
-
 
 def build_gateway(env):
     api_token = getattr(env, "API_TOKEN", None) or ""
