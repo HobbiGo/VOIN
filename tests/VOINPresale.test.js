@@ -4,7 +4,6 @@ const { time } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("VOIN security suite", function () {
   const PRESALE_START = 1796083200;
-  const VESTING_DURATION = 365 * 24 * 60 * 60;
   const PRESALE_ALLOCATION = ethers.parseUnits("156000000", 18);
   const MAX_VESTING = ethers.parseUnits("156000000", 18);
   const MAX_AGE = 24 * 60 * 60;
@@ -27,7 +26,7 @@ describe("VOIN security suite", function () {
     await paymentFeed.waitForDeployment();
 
     const Vesting = await ethers.getContractFactory("VoinVesting");
-    vesting = await Vesting.deploy(await token.getAddress(), PRESALE_START, VESTING_DURATION);
+    vesting = await Vesting.deploy(await token.getAddress());
     await vesting.waitForDeployment();
 
     const Presale = await ethers.getContractFactory("VoinPresale");
@@ -128,6 +127,84 @@ describe("VOIN security suite", function () {
     expect(await presale.currentBatch()).to.equal(1n);
     expect((await presale.batches(2))[3]).to.equal(false);
     expect(presale.interface.fragments.some((f) => f.type === "function" && f.name === "setBatchActive")).to.equal(false);
+  });
+
+
+  it("distributes buyer allocation in immutable 40/30/30 terms within 12 months", async function () {
+    await startSale();
+    await presale.connect(buyer).buyWithBNB({ value: ethers.parseEther("0.1") });
+    const total = ethers.parseUnits("6000", 18);
+
+    await time.increaseTo(1861919999 + 1);
+    const start = 1861919999 + 100;
+    const term2 = start + 120 * 24 * 60 * 60;
+    const term3 = start + 365 * 24 * 60 * 60;
+
+    await expect(vesting.configureTermSchedule(start, start, term2, term3))
+      .to.emit(vesting, "TermScheduleConfigured");
+    expect(await vesting.termScheduleConfigured()).to.equal(true);
+    expect(await vesting.termAllocation(buyer.address, 1)).to.equal(total * 40n / 100n);
+    expect(await vesting.termAllocation(buyer.address, 2)).to.equal(total * 30n / 100n);
+    expect(await vesting.termAllocation(buyer.address, 3)).to.equal(total * 30n / 100n);
+    expect(await vesting.termAllocation(buyer.address, 1)
+      + await vesting.termAllocation(buyer.address, 2)
+      + await vesting.termAllocation(buyer.address, 3)).to.equal(total);
+
+    await expect(vesting.connect(buyer).claimTerm(1))
+      .to.be.revertedWith("VoinVesting: term locked");
+    await time.increaseTo(start);
+    await expect(vesting.connect(buyer).claimTerm(1))
+      .to.emit(vesting, "TermClaimed")
+      .withArgs(buyer.address, 1, ethers.parseUnits("2400", 18));
+    expect(await token.balanceOf(buyer.address)).to.equal(ethers.parseUnits("2400", 18));
+    await expect(vesting.connect(buyer).claimTerm(1))
+      .to.be.revertedWith("VoinVesting: term already claimed");
+    await expect(vesting.connect(buyer).claimTerm(2))
+      .to.be.revertedWith("VoinVesting: term locked");
+
+    await time.increaseTo(term2);
+    await vesting.connect(buyer).claimTerm(2);
+    expect(await token.balanceOf(buyer.address)).to.equal(ethers.parseUnits("4200", 18));
+
+    await time.increaseTo(term3);
+    await vesting.connect(buyer).claimTerm(3);
+    expect(await token.balanceOf(buyer.address)).to.equal(total);
+    expect((await vesting.schedules(buyer.address)).claimed).to.equal(total);
+    expect(await vesting.releasableAmount(buyer.address)).to.equal(0);
+  });
+
+  it("does not allow term schedule changes or new allocations after finalization", async function () {
+    await startSale();
+    await presale.connect(buyer).buyWithBNB({ value: ethers.parseEther("0.1") });
+    await time.increaseTo(1861919999 + 1);
+    const start = 1861919999 + 100;
+    const term2 = start + 100 * 24 * 60 * 60;
+    const term3 = start + 200 * 24 * 60 * 60;
+    await vesting.configureTermSchedule(start, start, term2, term3);
+
+    await expect(vesting.configureTermSchedule(start, start, term2, term3))
+      .to.be.revertedWith("VoinVesting: schedule already configured");
+    await expect(vesting.connect(presale).addAllocation(buyer.address, 1, 1))
+      .to.be.revertedWith("VoinVesting: not allocator");
+  });
+
+  it("rejects a third term beyond the 12-month distribution limit", async function () {
+    await time.increaseTo(1861919999 + 1);
+    const start = 1861919999 + 100;
+    await expect(
+      vesting.configureTermSchedule(
+        start,
+        start,
+        start + 100 * 24 * 60 * 60,
+        start + 366 * 24 * 60 * 60
+      )
+    ).to.be.revertedWith("VoinVesting: exceeds 12 months");
+  });
+
+  it("does not permit vesting configuration before presale closes", async function () {
+    await expect(
+      vesting.configureTermSchedule(PRESALE_START + 100, PRESALE_START + 100, PRESALE_START + 200, PRESALE_START + 300)
+    ).to.be.revertedWith("VoinVesting: presale not closed");
   });
 
   it("rejects payment assets without a configured feed", async function () {
