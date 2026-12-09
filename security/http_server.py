@@ -220,5 +220,5 @@ class VOINSecurityHTTPServer:
             "api_integration": True,
             "default_host": cls.DEFAULT_HOST,
             "default_port": cls.DEFAULT_PORT,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
