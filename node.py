@@ -365,7 +365,7 @@ def logout_all_investor_wallet_sessions():
     revoked = investor_portal.revoke_all_wallet_sessions(wallet)
     response = make_response(jsonify({"status": "ok", "revoked_sessions": revoked}))
     response.delete_cookie(INVESTOR_SESSION_COOKIE, path="/", secure=INVESTOR_COOKIE_SECURE,
-                           httponly=True, samesite="Strict")
+                           httponly=True, samesite=INVESTOR_COOKIE_SAMESITE)
     return response
 
 
