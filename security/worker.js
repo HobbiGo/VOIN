@@ -28,6 +28,15 @@ function resolveChainId(env) {
   return Number.isInteger(configured) && configured === expected ? expected : null;
 }
 
+function resolveRpcUrl(env, chainId) {
+  const configured = String(env?.VOIN_RPC_URL || "").trim();
+  if (configured && !/^https?:\/\//i.test(configured)) return null;
+  if (configured) return configured;
+  return chainId === 97
+    ? "https://data-seed-prebsc-1-s1.binance.org:8545/"
+    : "https://bsc-dataseed.binance.org/";
+}
+
 function resolveContractAddress(env) {
   const candidate = String(env?.VOIN_CONTRACT_ADDRESS || "").trim();
   return /^0x[0-9a-fA-F]{40}$/.test(candidate) ? candidate : null;
@@ -100,7 +109,7 @@ function handleApi(request, env, url) {
         mainnet_and_live_presale: chainId === 56 ? "active" : "not_active",
       },
       disclaimer:
-        "Verify contract addresses and transaction parameters on BSC Mainnet (Chain ID 56) before interacting.",
+        "Verify the selected network, Chain ID, and contract address before interacting.",
     });
   }
 
@@ -158,7 +167,7 @@ async function proxyNodeStatus(nodeBaseUrl) {
   }
 }
 
-function renderHtml(projectId, contractAddress, chainId) {
+function renderHtml(projectId, contractAddress, chainId, rpcUrl) {
   const networkName = getNetworkLabel(chainId);
   const explorerUrl = getExplorerUrl(chainId, contractAddress);
   const safeProjectId = escapeHtml(projectId);
@@ -282,6 +291,7 @@ Contract: ${safeContract}</div>
     const projectId = ${JSON.stringify(projectId)};
     const activeChainId = ${JSON.stringify(chainId)};
     const activeNetworkName = ${JSON.stringify(networkName)};
+    const activeRpcUrl = ${JSON.stringify(rpcUrl)};
     const output = document.getElementById("output");
     const btnConnect = document.getElementById("btnConnect");
     const btnApiInfo = document.getElementById("btnApiInfo");
@@ -309,16 +319,23 @@ Contract: ${safeContract}</div>
         import("https://esm.sh/@reown/appkit@1.8.24/networks?target=es2022"),
       ]);
 
-      const selectedNetwork =
-        activeChainId === 97 && networks.bscTestnet
-          ? networks.bscTestnet
-          : networks.bsc || {
-              id: 56,
-              name: "BNB Smart Chain",
-              nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
-              rpcUrls: { default: { http: ["https://bsc-dataseed.bnbchain.org"] } },
-              blockExplorers: { default: { name: "BscScan", url: "https://bscscan.com" } },
-            };
+      const selectedTemplate = activeChainId === 97
+        ? (networks.bscTestnet || {
+            id: 97,
+            name: "BNB Smart Chain Testnet",
+            nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
+            blockExplorers: { default: { name: "BscScan Testnet", url: "https://testnet.bscscan.com" } },
+          })
+        : (networks.bsc || {
+            id: 56,
+            name: "BNB Smart Chain",
+            nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+            blockExplorers: { default: { name: "BscScan", url: "https://bscscan.com" } },
+          });
+      const selectedNetwork = {
+        ...selectedTemplate,
+        rpcUrls: { default: { http: [activeRpcUrl] }, public: { http: [activeRpcUrl] } },
+      };
 
       appKitModal = createAppKit({
         adapters: [new EthersAdapter()],
@@ -326,7 +343,7 @@ Contract: ${safeContract}</div>
         projectId,
         metadata: {
           name: "VOIN Protocol",
-          description: "VOIN Security & Web4 Gateway on BSC Mainnet",
+          description: "VOIN Security & Web4 Gateway on the explicitly selected BSC network",
           url: window.location.origin,
           icons: [],
         },
@@ -381,13 +398,14 @@ export default {
 
     const contractAddress = resolveContractAddress(env);
     const chainId = resolveChainId(env);
-    if (chainId === null || contractAddress === null) {
+    const rpcUrl = chainId === null ? null : resolveRpcUrl(env, chainId);
+    if (chainId === null || contractAddress === null || rpcUrl === null) {
       return new Response(
         "Configuration error: set VOIN_NETWORK explicitly (BSC_TESTNET or BSC_MAINNET), a matching VOIN_CHAIN_ID, and a valid VOIN_CONTRACT_ADDRESS.",
         { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
-    const html = renderHtml(projectId, contractAddress, chainId);
+    const html = renderHtml(projectId, contractAddress, chainId, rpcUrl);
 
     return new Response(request.method === "HEAD" ? null : html, {
       headers: {
