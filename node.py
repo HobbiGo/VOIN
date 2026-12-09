@@ -217,6 +217,16 @@ def serve_static(filename):
 
 
 # ---------- PRESALE API ----------
+@app.route("/api/public-config", methods=["GET"])
+def get_public_config():
+    # Public wallet address only; never expose signing keys or server secrets.
+    return jsonify({
+        "treasury_address": verifier.treasury_address,
+        "chain_id": expected_chain_id,
+        "network": "BSC",
+    })
+
+
 @app.route("/api/presale-stats", methods=["GET"])
 def get_stats():
     with LOCK:
