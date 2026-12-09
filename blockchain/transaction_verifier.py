@@ -7,6 +7,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set
 
+from web3 import Web3
+
 
 DEFAULT_TREASURY_ADDRESS = os.getenv("TREASURY_ADDRESS", "").strip()
 DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "https://bsc-dataseed.binance.org/")
@@ -20,6 +22,9 @@ TOTAL_BATCHES = 10
 TIMESTAMP_TOLERANCE_SECONDS = 5
 
 ENV_TOKENS_PURCHASED_TOPIC0 = (os.getenv("VOIN_TOKENS_PURCHASED_TOPIC0") or "").strip()
+ENV_PRESALE_CODE_HASH = (os.getenv("VOIN_PRESALE_CODE_HASH") or "").strip().lower()
+ERC20_TRANSFER_TOPIC0 = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
 
 
 @dataclass
@@ -103,6 +108,7 @@ class BlockchainTransactionVerifier:
         self.rpc_url = rpc_url
         self.expected_chain_id = expected_chain_id
         self.timeout_seconds = timeout_seconds
+        self.expected_presale_code_hash = ENV_PRESALE_CODE_HASH
 
         self.allowed_payment_tokens: Set[str] = set()
         if allowed_payment_tokens:
@@ -137,6 +143,71 @@ class BlockchainTransactionVerifier:
 
     def get_transaction_receipt(self, tx_hash: str) -> Optional[Dict[str, Any]]:
         return self._rpc_call("eth_getTransactionReceipt", [tx_hash])
+
+    def get_transaction(self, tx_hash: str) -> Optional[Dict[str, Any]]:
+        return self._rpc_call("eth_getTransactionByHash", [tx_hash])
+
+    def _verify_contract_and_treasury(self, block_number_hex: str) -> bool:
+        # Require a pinned runtime bytecode hash so the reviewed source is tied to
+        # the deployed contract, rather than trusting an address alone.
+        if not self.expected_presale_code_hash.startswith("0x") or len(self.expected_presale_code_hash) != 66:
+            raise RuntimeError("VOIN_PRESALE_CODE_HASH belum dikonfigurasi; verifikasi pembayaran ditolak.")
+        code = self._rpc_call("eth_getCode", [self.presale_contract, block_number_hex])
+        if not isinstance(code, str) or code in ("0x", "0x0"):
+            raise RuntimeError("Presale contract bytecode tidak ditemukan pada block transaksi.")
+        actual_hash = "0x" + Web3.keccak(hexstr=code).hex().removeprefix("0x")
+        if actual_hash.lower() != self.expected_presale_code_hash:
+            raise RuntimeError("Runtime bytecode presale contract tidak cocok dengan hash yang disetujui.")
+
+        selector = "0x" + Web3.keccak(text="treasury()")[:4].hex().removeprefix("0x")
+        treasury_word = self._rpc_call(
+            "eth_call",
+            [{"to": self.presale_contract, "data": selector}, block_number_hex],
+        )
+        actual_treasury = self._decode_indexed_address(treasury_word)
+        if normalize_address(actual_treasury) != self.treasury_address:
+            raise RuntimeError("Alamat Treasury pada storage kontrak tidak cocok dengan Treasury server.")
+        return True
+
+    def _verify_payment_transfer(
+        self,
+        tx: Dict[str, Any],
+        receipt: Dict[str, Any],
+        buyer: str,
+        payment_token: str,
+        amount_paid_raw: int,
+    ) -> bool:
+        tx_from = normalize_address(tx.get("from"))
+        if tx_from != normalize_address(buyer):
+            raise RuntimeError("Pengirim transaksi tidak cocok dengan buyer pada event.")
+        tx_value = _safe_int_hex(tx.get("value", "0x0"))
+        if tx_value is None:
+            raise RuntimeError("Nilai transaksi tidak valid.")
+        if normalize_address(payment_token) == ZERO_ADDRESS:
+            if tx_value != int(amount_paid_raw):
+                raise RuntimeError("Nilai BNB pada transaksi tidak cocok dengan amountPaidRaw.")
+            return True
+        if tx_value != 0:
+            raise RuntimeError("Transaksi ERC20 tidak boleh membawa native BNB.")
+        for log in receipt.get("logs") or []:
+            if normalize_address(log.get("address")) != normalize_address(payment_token):
+                continue
+            topics = log.get("topics") or []
+            if len(topics) < 3 or str(topics[0]).lower() != ERC20_TRANSFER_TOPIC0:
+                continue
+            sender = self._decode_indexed_address(topics[1])
+            recipient = self._decode_indexed_address(topics[2])
+            try:
+                transferred = self._decode_uint256_words(log.get("data", "0x"))[0]
+            except (ValueError, IndexError):
+                continue
+            if (
+                normalize_address(sender) == normalize_address(buyer)
+                and normalize_address(recipient) == self.treasury_address
+                and transferred == int(amount_paid_raw)
+            ):
+                return True
+        raise RuntimeError("Log ERC20 Transfer ke Treasury tidak ditemukan atau jumlahnya tidak cocok.")
 
     def get_block_timestamp(self, block_number_hex: str) -> Optional[int]:
         block = self._rpc_call("eth_getBlockByNumber", [block_number_hex, False])
@@ -217,6 +288,10 @@ class BlockchainTransactionVerifier:
             block_number = _safe_int_hex(block_num_hex)
             if block_number is None:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, reason="Block number tidak valid dari RPC")
+            self._verify_contract_and_treasury(block_num_hex)
+            tx = self.get_transaction(normalized_hash)
+            if not tx:
+                return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, reason="Transaction details not found")
             block_ts = self.get_block_timestamp(block_num_hex)
             if block_ts is None:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, reason="Block timestamp tidak ditemukan")
@@ -243,6 +318,9 @@ class BlockchainTransactionVerifier:
             if event_ts is not None and abs(event_ts - block_ts) > TIMESTAMP_TOLERANCE_SECONDS:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, buyer=buyer, timestamp=block_ts, reason="Event timestamp tidak cocok dengan block timestamp")
             payment_token = parsed_event["payment_token"]
+            self._verify_payment_transfer(
+                tx, receipt, buyer, payment_token, parsed_event["amount_paid_raw"]
+            )
             if self.allowed_payment_tokens and payment_token not in self.allowed_payment_tokens:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, buyer=buyer, payment_token=payment_token, reason="Payment token tidak diizinkan")
             usd_value_wei = parsed_event["usd_value_wei"]

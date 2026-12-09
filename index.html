@@ -611,9 +611,7 @@
         const MAX_PER_BATCH = VOIN_CFG?.batchVoinAllocation ? Number(VOIN_CFG.batchVoinAllocation) : 15600000;
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
         const MAX_PURCHASE_USD_PER_BATCH = VOIN_CFG?.limitsUsd?.maxPurchaseUsdPerWalletPerBatch ? Number(VOIN_CFG.limitsUsd.maxPurchaseUsdPerWalletPerBatch) : 10000;
-        const STORAGE_WALLET_KEY = "voin_wallet_address";
-        const STORAGE_PROVIDER_KEY = "voin_wallet_provider";
-        const STORAGE_HISTORY_KEY = "voin_wallet_history";
+        let activeInvestorWallet = "";
 
         // Locked USD price per 1 VOIN for each batch (1 - 10)
         const LOCKED_BATCH_PRICES_USD = {
@@ -696,28 +694,6 @@
             };
         }
 
-        function getWalletHistory() {
-            try {
-                const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
-                return raw ? JSON.parse(raw) : [];
-            } catch (_) {
-                return [];
-            }
-        }
-
-        function appendWalletHistoryEntry(entry) {
-            const existing = getWalletHistory();
-            const fallbackRank = existing.length + 1;
-            const record = {
-                id: `VOIN-${Date.now()}`,
-                rank: entry.salesRank ?? fallbackRank,
-                ...entry
-            };
-            existing.unshift(record);
-            localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(existing));
-            return record;
-        }
-
         function getInjectedWalletProvider() {
             const injected = window.ethereum;
             if (injected && typeof injected.request === "function") return injected;
@@ -729,18 +705,15 @@
             const navText = document.getElementById("navWalletText");
             const navDot = document.getElementById("navWalletDot");
             const label = document.getElementById("connectedWalletLabel");
+            activeInvestorWallet = address || "";
             if (address) {
                 navText.innerText = `${address.slice(0, 6)}...${address.slice(-4)}`;
                 navDot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
-                if (label) label.innerText = `${address.slice(0, 6)}...${address.slice(-4)} • Connected`;
-                localStorage.setItem(STORAGE_WALLET_KEY, address);
-                localStorage.setItem(STORAGE_PROVIDER_KEY, provider || "Injected wallet");
+                if (label) label.innerText = `${address.slice(0, 6)}...${address.slice(-4)} • Wallet detected`;
             } else {
                 navText.innerText = "Connect Wallet";
                 navDot.className = "w-2 h-2 rounded-full bg-slate-400";
                 if (label) label.innerText = "Wallet not connected";
-                localStorage.removeItem(STORAGE_WALLET_KEY);
-                localStorage.removeItem(STORAGE_PROVIDER_KEY);
             }
         }
 
@@ -766,9 +739,26 @@
                 const accounts = await provider.request({ method: "eth_requestAccounts" });
                 const address = Array.isArray(accounts) ? accounts[0] : "";
                 if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet provider returned no valid account.");
-                updateWalletUI(address, "Injected wallet");
+                const chainId = await provider.request({ method: "eth_chainId" });
+                if (Number.parseInt(chainId, 16) !== 56) throw new Error("Switch your wallet to BSC Mainnet (Chain ID 56).");
+                const challengeResponse = await fetch(`${API_URL}/api/wallet/challenge`, {
+                    method: "POST", credentials: "same-origin",
+                    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                    body: JSON.stringify({ wallet_address: address })
+                });
+                const challenge = await challengeResponse.json().catch(() => ({}));
+                if (!challengeResponse.ok) throw new Error(challenge.reason || "Wallet authentication is unavailable.");
+                const signature = await provider.request({ method: "personal_sign", params: [challenge.message, address] });
+                const verifyResponse = await fetch(`${API_URL}/api/wallet/verify`, {
+                    method: "POST", credentials: "same-origin",
+                    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                    body: JSON.stringify({ wallet_address: address, nonce: challenge.nonce, signature })
+                });
+                const verified = await verifyResponse.json().catch(() => ({}));
+                if (!verifyResponse.ok) throw new Error(verified.reason || "Wallet signature verification failed.");
+                updateWalletUI(address, "Verified wallet");
                 closeWalletModal();
-                const result = await Swal.fire({ ...swalTheme, title: "Wallet Connected", html: `<p style="font-size:14px;color:#cbd5e1;">Customer wallet: <strong style="color:#67e8f9;">${address}</strong></p>`, icon: "success", showCancelButton: true, confirmButtonText: "Go to Dashboard", cancelButtonText: "Stay on Presale" });
+                const result = await Swal.fire({ ...swalTheme, title: "Wallet Authenticated", html: `<p style="font-size:14px;color:#cbd5e1;">Investor wallet: <strong style="color:#67e8f9;">${address}</strong></p><p style="font-size:12px;color:#86efac;">Dashboard session securely established.</p>`, icon: "success", showCancelButton: true, confirmButtonText: "Open Dashboard", cancelButtonText: "Stay on Presale" });
                 if (result.isConfirmed) window.location.href = "dashboard.html";
             } catch (err) {
                 await Swal.fire({ ...swalTheme, title: "Connection Not Completed", text: err && err.code === 4001 ? "The wallet connection request was rejected." : (err.message || "Could not connect to the wallet provider."), icon: "warning" });
@@ -887,7 +877,7 @@
                 setStatus("Connected to presale server", "text-green-400");
             } catch (e) {
                 console.warn("Presale API unreachable:", e);
-                setStatus("Presale server offline (local history active)", "text-amber-300");
+                setStatus("Presale server offline (no local purchase records are created)", "text-amber-300");
                 document.getElementById("tokensSold").innerText = "-";
                 document.getElementById("tokensRemaining").innerText = "-";
                 document.getElementById("batchRemaining").innerText = "-";
@@ -895,136 +885,18 @@
         }
 
         async function buyTokens() {
-            const address = (localStorage.getItem(STORAGE_WALLET_KEY) || "").trim();
-            const amount = parseFloat(document.getElementById("amountPaid").value);
-            const buyBtn = document.getElementById("buyBtn");
-            const activeBatch = Number(document.getElementById("currentBatch").innerText) || 1;
-
-            if (!address || Number.isNaN(amount) || amount < MIN_PURCHASE_USD || amount > MAX_PURCHASE_USD_PER_BATCH) {
-                Swal.fire({
-                    ...swalTheme,
-                    title: address ? "Invalid Purchase Amount" : "Connect Customer Wallet",
-                    text: address ? `Enter a payment amount between ${MIN_PURCHASE_USD} and ${MAX_PURCHASE_USD_PER_BATCH.toLocaleString("en-US")} per wallet per batch.` : "Connect your wallet through a compatible wallet app before continuing.",
-                    icon: "error"
-                });
+            const provider = getInjectedWalletProvider();
+            if (!provider || !activeInvestorWallet) {
+                await Swal.fire({ ...swalTheme, title: "Connect Investor Wallet", text: "Connect and authenticate your wallet before continuing.", icon: "info" });
                 return;
             }
-
-            updateWalletUI(address);
-            buyBtn.disabled = true;
-
-            Swal.fire({
+            await Swal.fire({
                 ...swalTheme,
-                title: "Processing...",
-                text: "Submitting VOIN presale order",
-                allowOutsideClick: false,
-                didOpen: () => Swal.showLoading()
+                title: "On-chain Purchase Temporarily Disabled",
+                text: "Wallet authentication and dashboard synchronization are being validated. No payment will be requested or sent. Purchases will be enabled only after contract bytecode, Treasury transfer verification, and Preview tests pass.",
+                icon: "info",
+                confirmButtonText: "Understood"
             });
-
-            const ts = formatTimestampParts(new Date());
-            const activePriceUsd = getBatchPriceUsd(activeBatch);
-            const estimatedVoin = amount / activePriceUsd;
-
-            try {
-                const response = await fetch(`${API_URL}/api/buy`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Accept": "application/json"
-                    },
-                    body: JSON.stringify({
-                        wallet_address: address,
-                        amount_paid: amount
-                    })
-                });
-
-                const result = await response.json().catch(() => ({}));
-
-                if (response.ok && result.status === "success") {
-                    const voinReceived = Number(result.tokens_received ?? result.voin_amount ?? estimatedVoin);
-                    const salesRank = result.sales_rank ?? result.rank ?? null;
-
-                    const savedEntry = appendWalletHistoryEntry({
-                        wallet: address,
-                        provider: localStorage.getItem(STORAGE_PROVIDER_KEY) || "Wallet",
-                        batch: Number(result.batch) || activeBatch,
-                        pricePerVoinUsd: Number(result.price_per_voin_usd) || activePriceUsd,
-                        amountPaid: amount,
-                        buyResultVoin: voinReceived,
-                        salesRank: salesRank,
-                        status: "Confirmed",
-                        ...ts
-                    });
-
-                    document.getElementById("amountPaid").value = "";
-                    updateEstimatedVoin();
-                    await loadStats();
-
-                    const navAction = await Swal.fire({
-                        ...swalTheme,
-                        title: "Purchase Recorded!",
-                        html: `
-                            <div style="text-align:left;font-size:14px;line-height:1.7;color:#e2e8f0;">
-                                <p><strong>Buy Result:</strong> <span style="color:#34d399;">${savedEntry.buyResultVoin.toLocaleString("en-US", { maximumFractionDigits: 2 })} VOIN</span></p>
-                                <p><strong>Batch &amp; Price:</strong> Batch ${savedEntry.batch} ($${savedEntry.pricePerVoinUsd.toFixed(2)}/VOIN)</p>
-                                <p><strong>Sales Rank:</strong> <span style="color:#67e8f9;">#${savedEntry.rank}</span></p>
-                                <p><strong>Timestamp:</strong> ${savedEntry.fullFormatted}</p>
-                            </div>
-                        `,
-                        icon: "success",
-                        showCancelButton: true,
-                        confirmButtonText: "Open Dashboard",
-                        cancelButtonText: "Close"
-                    });
-
-                    if (navAction.isConfirmed) {
-                        window.location.href = "dashboard.html";
-                    }
-                } else {
-                    const errMsg = result.reason || result.message || "Transaction could not be completed.";
-                    Swal.fire({ ...swalTheme, title: "Transaction Failed", text: errMsg, icon: "error" });
-                }
-            } catch (error) {
-                console.warn("API unavailable, logging local test record:", error);
-                const savedEntry = appendWalletHistoryEntry({
-                    wallet: address,
-                    provider: localStorage.getItem(STORAGE_PROVIDER_KEY) || "Wallet",
-                    batch: activeBatch,
-                    pricePerVoinUsd: activePriceUsd,
-                    amountPaid: amount,
-                    buyResultVoin: estimatedVoin,
-                    salesRank: null,
-                    status: "Local Test Record",
-                    ...ts
-                });
-
-                document.getElementById("amountPaid").value = "";
-                updateEstimatedVoin();
-
-                const navAction = await Swal.fire({
-                    ...swalTheme,
-                    title: "Logged to Wallet History",
-                    html: `
-                        <div style="text-align:left;font-size:14px;line-height:1.7;color:#e2e8f0;">
-                            <p style="color:#fcd34d;font-size:12px;">Backend API not reached; saved to local history for testing.</p>
-                            <p><strong>Buy Result:</strong> <span style="color:#34d399;">${savedEntry.buyResultVoin.toLocaleString("en-US", { maximumFractionDigits: 2 })} VOIN</span></p>
-                            <p><strong>Batch &amp; Price:</strong> Batch ${savedEntry.batch} ($${savedEntry.pricePerVoinUsd.toFixed(2)}/VOIN)</p>
-                            <p><strong>Sales Rank:</strong> <span style="color:#67e8f9;">#${savedEntry.rank}</span></p>
-                            <p><strong>Timestamp:</strong> ${savedEntry.fullFormatted}</p>
-                        </div>
-                    `,
-                    icon: "info",
-                    showCancelButton: true,
-                    confirmButtonText: "Open Dashboard",
-                    cancelButtonText: "Close"
-                });
-
-                if (navAction.isConfirmed) {
-                    window.location.href = "dashboard.html";
-                }
-            } finally {
-                buyBtn.disabled = false;
-            }
         }
 
         // A saved address is not proof of an active wallet connection. Re-check with the provider.
