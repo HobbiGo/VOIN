@@ -98,12 +98,12 @@ describe("VOIN security suite", function () {
 
   it("records BNB purchase using a fresh Chainlink-style USD feed", async function () {
     await startSale();
-    const bnbAmount = ethers.parseEther("50") / 600n;
+    const bnbAmount = ethers.parseEther("0.1");
     await expect(presale.connect(buyer).buyWithBNB({ value: bnbAmount }))
       .to.emit(presale, "TokensPurchased");
     const schedule = await vesting.schedules(buyer.address);
-    expect(schedule.totalAllocated).to.equal(ethers.parseUnits("5000", 18));
-    expect(await presale.walletSpentInBatchUsd(1, buyer.address)).to.equal(ethers.parseUnits("50", 18));
+    expect(schedule.totalAllocated).to.equal(ethers.parseUnits("6000", 18));
+    expect(await presale.walletSpentInBatchUsd(1, buyer.address)).to.equal(ethers.parseUnits("60", 18));
   });
 
   it("rejects stale BNB oracle data", async function () {
