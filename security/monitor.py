@@ -10,6 +10,9 @@ Compatible with:
 - VOIN Security Integration V1.5.0
 """
 
+from security.network_context import get_network_context
+
+
 from collections import Counter
 import re
 import time
@@ -18,9 +21,6 @@ from security.audit import VOINAuditEngine
 
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
-DEFAULT_CHAIN_ID = 56
-
-
 class VOINSecurityMonitor:
 
     VERSION = "1.1.0"
@@ -367,7 +367,7 @@ class VOINSecurityMonitor:
         return {
             "engine": "VOIN SECURITY MONITORING ENGINE",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
 
             "audit_integration": True,
             "authentication_monitoring": True,
@@ -380,5 +380,5 @@ class VOINSecurityMonitor:
 
             "threshold_alerts": True,
             "storage": "SQLite",
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }
