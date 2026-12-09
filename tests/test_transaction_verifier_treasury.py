@@ -66,3 +66,18 @@ def test_bnb_payment_must_match_transaction_value():
         verifier._verify_payment_transfer(
             {"from": buyer, "value": hex(amount + 1)}, {"logs": []}, buyer, ZERO_ADDRESS, amount
         )
+
+
+def test_payment_token_allowlist_fails_closed_when_empty():
+    verifier = BlockchainTransactionVerifier.__new__(BlockchainTransactionVerifier)
+    verifier.allowed_payment_tokens = set()
+    assert verifier._is_payment_token_allowed("0x" + "a" * 40) is False
+
+
+def test_payment_token_allowlist_accepts_only_explicit_tokens():
+    verifier = BlockchainTransactionVerifier.__new__(BlockchainTransactionVerifier)
+    allowed = "0x" + "a" * 40
+    rejected = "0x" + "b" * 40
+    verifier.allowed_payment_tokens = {allowed}
+    assert verifier._is_payment_token_allowed(allowed) is True
+    assert verifier._is_payment_token_allowed(rejected) is False
