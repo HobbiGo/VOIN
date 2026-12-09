@@ -1,6 +1,6 @@
 const VOIN_PRESALE_CONFIG = {
   // Public API origin. Leave empty only when /api is reverse-proxied on this same origin.
-  apiBaseUrl: "",
+  apiBaseUrl: "https://voin-customer-auth-preview.onrender.com",
   totalSupply: "260000000",
   totalPresaleVoinAllocation: "156000000",
   schedule: {
