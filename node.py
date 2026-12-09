@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import threading
+from urllib.parse import urlparse
 
 import requests
 from eth_account import Account
@@ -129,6 +130,15 @@ def _investor_wallet_from_session():
     if investor_portal is None:
         return None
     return investor_portal.get_session_wallet(request.cookies.get(INVESTOR_SESSION_COOKIE, ""))
+
+def _investor_same_origin_request() -> bool:
+    if not VOIN_PUBLIC_DOMAIN:
+        return False
+    origin = (request.headers.get("Origin") or "").strip()
+    if origin:
+        parsed = urlparse(origin)
+        return parsed.scheme == "https" and (parsed.hostname or "").lower() == VOIN_PUBLIC_DOMAIN
+    return request.host.split(":", 1)[0].lower() == VOIN_PUBLIC_DOMAIN
 
 def _wei_to_decimal_string(value: int, decimals: int = 18) -> str:
     value = int(value)
@@ -276,6 +286,8 @@ def buy_presale():
 # ---------- INVESTOR WALLET & DASHBOARD SYNC API ----------
 @app.route("/api/wallet/challenge", methods=["POST"])
 def create_investor_wallet_challenge():
+    if not _investor_same_origin_request():
+        return jsonify({"status": "error", "reason": "Same-origin request required."}), 403
     if investor_portal is None:
         return jsonify({"status": "error", "reason": "Investor wallet authentication is not configured."}), 503
     body = request.get_json(silent=True) or {}
@@ -288,6 +300,8 @@ def create_investor_wallet_challenge():
 
 @app.route("/api/wallet/verify", methods=["POST"])
 def verify_investor_wallet_challenge():
+    if not _investor_same_origin_request():
+        return jsonify({"status": "error", "reason": "Same-origin request required."}), 403
     if investor_portal is None:
         return jsonify({"status": "error", "reason": "Investor wallet authentication is not configured."}), 503
     body = request.get_json(silent=True) or {}
@@ -315,6 +329,8 @@ def get_investor_wallet_session():
 
 @app.route("/api/wallet/logout", methods=["POST"])
 def logout_investor_wallet():
+    if not _investor_same_origin_request():
+        return jsonify({"status": "error", "reason": "Same-origin request required."}), 403
     token = request.cookies.get(INVESTOR_SESSION_COOKIE, "")
     if investor_portal is not None:
         investor_portal.revoke_session(token)
@@ -326,6 +342,8 @@ def logout_investor_wallet():
 
 @app.route("/api/wallet/logout-all", methods=["POST"])
 def logout_all_investor_wallet_sessions():
+    if not _investor_same_origin_request():
+        return jsonify({"status": "error", "reason": "Same-origin request required."}), 403
     wallet = _investor_wallet_from_session()
     if not wallet:
         return jsonify({"status": "error", "reason": "Authentication required."}), 401
