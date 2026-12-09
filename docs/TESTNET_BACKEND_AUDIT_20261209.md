@@ -85,7 +85,7 @@ The following cannot be confirmed from repository source alone and must be check
 
 ## Automated validation
 
-GitHub Actions runs for the hardening branch have completed successfully through commit `f58faabc93d0119ae4d3ad200f96feda595133d6` (run 875). Later edits added stricter event parsing, a verified-event ledger ingestion route, Testnet wallet-network enforcement, and an explicit dashboard API base URL setting; their Actions runs are in progress and must pass before this branch is considered code-validated.
+GitHub Actions completed successfully for code commit `9c74355978d902efcda39738a3107717abf3c5ef`: push run 886 and draft-PR run 887 both passed. The workflow completed the three Node simulator checks and the full Python pytest suite, including the new fail-closed auth and Testnet verifier tests. This is automated repository validation only; it does not replace Neon/RPC runtime integration.
 
 ## Remaining blockers before runtime integration
 
