@@ -496,5 +496,5 @@ class VOINWalletEngine:
             "private_key_logging": False,
             "automatic_private_key_storage": False,
             "recovery_backdoor": False,
-            "status": "MAINNET_READY",
+            "status": "READY_FOR_TESTING",
         }
