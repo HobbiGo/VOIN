@@ -24,9 +24,10 @@ EXPECTED_CHAIN_ID = int((os.getenv("EXPECTED_CHAIN_ID") or str(MAINNET_CHAIN_ID)
 CHAIN_KEY = (os.getenv("VOIN_NETWORK_KEY") or "bscMainnet").strip()
 
 PRIVATE_KEY = (os.getenv("DEPLOYER_PRIVATE_KEY") or "").strip()
-TREASURY_ADDRESS = Web3.to_checksum_address(
-    (os.getenv("TREASURY_ADDRESS") or "0xAEb22359588A50e6F746004E66418Eb2c978dAA2").strip()
-)
+TREASURY_ADDRESS = (os.getenv("TREASURY_ADDRESS") or "").strip()
+if not Web3.is_address(TREASURY_ADDRESS):
+    raise RuntimeError("TREASURY_ADDRESS wajib diisi melalui environment.")
+TREASURY_ADDRESS = Web3.to_checksum_address(TREASURY_ADDRESS)
 
 # Jadwal presale / vesting: 1 Des 2026 00:00:00 UTC s/d 31 Des 2028 23:59:59 UTC
 START_TIMESTAMP = int(os.getenv("VESTING_START_TIMESTAMP", "1796083200"))
@@ -112,7 +113,7 @@ def main() -> None:
     print(f"Network Key              : {CHAIN_KEY}")
     print(f"Expected Chain ID        : {EXPECTED_CHAIN_ID}")
     print(f"RPC URL                  : {RPC_URL}")
-    print(f"Treasury Address         : {TREASURY_ADDRESS}")
+    print("Treasury Address         : configured (value hidden)")
     print(f"VOIN_TOKENS_PURCHASED_TOPIC0: {TOKENS_PURCHASED_TOPIC0}")
 
     if not PRIVATE_KEY:
