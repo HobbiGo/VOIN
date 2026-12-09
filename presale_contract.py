@@ -57,6 +57,9 @@ class VerificationResult:
     voin_amount_wei: Optional[int] = None
     batch_id: Optional[int] = None
     timestamp: Optional[int] = None
+    log_index: Optional[int] = None
+    presale_contract_address: Optional[str] = None
+    event_topic0: Optional[str] = None
     reason: str = ""
 
 
@@ -184,6 +187,9 @@ class BlockchainTransactionVerifier:
             "usd_value_wei": words[1],
             "voin_amount_wei": words[2],
             "timestamp": words[3],
+            "log_index": int(log.get("logIndex", "0x0"), 16),
+            "presale_contract_address": normalize_address(log.get("address")),
+            "event_topic0": topics[0].lower(),
         }
 
     def verify_presale_transaction(
@@ -267,16 +273,22 @@ class BlockchainTransactionVerifier:
                     )
 
             logs = receipt.get("logs") or []
-            parsed_event: Optional[Dict[str, Any]] = None
+            parsed_events: List[Dict[str, Any]] = []
             for log in logs:
                 log_addr = normalize_address(log.get("address"))
-                if log_addr != self.presale_contract:
+                if log_addr != self.presale_contract or log.get("removed") is True:
                     continue
                 candidate = self._parse_tokens_purchased_log(log)
                 if candidate is not None:
-                    parsed_event = candidate
-                    break
+                    parsed_events.append(candidate)
 
+            # This ingestion path intentionally supports exactly one purchase event per tx.
+            if len(parsed_events) > 1:
+                return VerificationResult(
+                    valid=False, tx_hash=normalized_hash, chain_id=chain_id,
+                    block_number=block_number, reason="Multiple purchase events in one transaction are not supported by this ledger path",
+                )
+            parsed_event = parsed_events[0] if parsed_events else None
             if not parsed_event:
                 return VerificationResult(
                     valid=False,
@@ -338,7 +350,10 @@ class BlockchainTransactionVerifier:
                 usd_value_wei=usd_value_wei,
                 voin_amount_wei=parsed_event["voin_amount_wei"],
                 batch_id=parsed_event["batch_id"],
-                timestamp=parsed_event["timestamp"] or block_ts,
+                timestamp=block_ts,
+                log_index=parsed_event["log_index"],
+                presale_contract_address=parsed_event["presale_contract_address"],
+                event_topic0=parsed_event["event_topic0"],
                 reason="Verified on-chain",
             )
 
