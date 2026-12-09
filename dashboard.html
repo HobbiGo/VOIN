@@ -336,7 +336,7 @@
 
     <script>
         const VOIN_CFG = typeof window.VOIN_PRESALE_CONFIG !== "undefined" ? window.VOIN_PRESALE_CONFIG : null;
-        const CONFIGURED_API_URL = (window.VOIN_API_BASE_URL || "").trim();
+        const CONFIGURED_API_URL = (window.VOIN_API_BASE_URL || VOIN_CFG?.apiBaseUrl || "").trim();
         const API_URL = (CONFIGURED_API_URL || window.location.origin).replace(/\/+$/, "");
 
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
@@ -386,11 +386,16 @@
         }
 
         async function apiRequest(path, options = {}) {
-            const response = await fetch(`${API_URL}${path}`, {
-                credentials: "include",
-                ...options,
-                headers: { "Accept": "application/json", ...(options.headers || {}) }
-            });
+            let response;
+            try {
+                response = await fetch(`${API_URL}${path}`, {
+                    credentials: "include",
+                    ...options,
+                    headers: { "Accept": "application/json", ...(options.headers || {}) }
+                });
+            } catch (error) {
+                throw new Error(`VOIN API tidak dapat dijangkau di ${API_URL}. Pastikan apiBaseUrl di contract_config.js menunjuk ke host API atau /api sudah diproxy pada domain dashboard.`);
+            }
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.reason || payload.message || `Request failed (${response.status})`);
             return payload;
