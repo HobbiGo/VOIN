@@ -510,12 +510,23 @@
         }
 
         async function disconnectWallet() {
-            try { await apiRequest("/api/wallet/logout", { method: "POST" }); } catch (_) {}
+            try {
+                await apiRequest("/api/wallet/logout", { method: "POST" });
+            } catch (err) {
+                await Swal.fire({
+                    ...swalTheme,
+                    title: "Could Not End Server Session",
+                    text: err.message || "The server did not confirm logout. Your dashboard session may still be active.",
+                    icon: "error"
+                });
+                return false;
+            }
             investorSession = { authenticated: false, wallet: "", purchases: [], summary: null };
             investorEntries = [];
             connectedWalletProvider = null;
             renderInvestorDashboard();
-            Swal.fire({ ...swalTheme, title: "Wallet Session Ended", text: "The VOIN dashboard session has ended. Your wallet app remains connected until you disconnect it there.", icon: "info" });
+            await Swal.fire({ ...swalTheme, title: "Wallet Session Ended", text: "The VOIN dashboard session has ended. Your wallet app remains connected until you disconnect it there.", icon: "info" });
+            return true;
         }
 
         async function signOutInvestor() {
