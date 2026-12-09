@@ -112,10 +112,12 @@ class BlockchainTransactionVerifier:
         self.is_tx_hash_used = is_tx_hash_used
         self.get_batch_spent_usd_wei = get_batch_spent_usd_wei
 
+        if not allowed_payment_tokens:
+            raise ValueError("VOIN_ALLOWED_PAYMENT_TOKENS wajib memuat aset pembayaran yang disetujui")
         self.allowed_payment_tokens: Set[str] = set()
-        for token in allowed_payment_tokens or set():
+        for token in allowed_payment_tokens:
             normalized = normalize_address(token)
-            if not normalized or normalized == _ZERO_ADDRESS:
+            if not normalized:
                 raise ValueError("allowed_payment_tokens berisi alamat tidak valid")
             self.allowed_payment_tokens.add(normalized)
 
@@ -152,6 +154,10 @@ class BlockchainTransactionVerifier:
 
     def get_transaction_receipt(self, tx_hash: str) -> Optional[Dict[str, Any]]:
         result = self._rpc_call("eth_getTransactionReceipt", [tx_hash])
+        return result if isinstance(result, dict) else None
+
+    def get_transaction(self, tx_hash: str) -> Optional[Dict[str, Any]]:
+        result = self._rpc_call("eth_getTransactionByHash", [tx_hash])
         return result if isinstance(result, dict) else None
 
     def get_block_timestamp(self, block_number_hex: str) -> Optional[int]:
@@ -239,10 +245,11 @@ class BlockchainTransactionVerifier:
             if self.get_code(self.presale_contract) in ("0x", "0x0"):
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, reason="Presale address has no deployed bytecode")
 
+            transaction = self.get_transaction(normalized_hash)
             receipt = self.get_transaction_receipt(normalized_hash)
-            if not receipt:
+            if not transaction or not receipt:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, reason="Transaction receipt not found")
-            if normalize_address(receipt.get("to")) != self.presale_contract:
+            if normalize_address(receipt.get("to")) != self.presale_contract or normalize_address(transaction.get("to")) != self.presale_contract:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, reason="Transaction tidak ditujukan ke presale contract")
             if _safe_int_hex(receipt.get("status")) != 1:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, reason="Transaction reverted or receipt status invalid")
@@ -269,7 +276,7 @@ class BlockchainTransactionVerifier:
 
             payer = parsed["payer"]
             beneficiary = parsed["beneficiary"]
-            if normalize_address(receipt.get("from")) != payer:
+            if normalize_address(receipt.get("from")) != payer or normalize_address(transaction.get("from")) != payer:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, buyer=payer, payer=payer, beneficiary=beneficiary, reason="Event payer does not match transaction sender")
             if expected_buyer and normalize_address(expected_buyer) != payer:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, buyer=payer, payer=payer, beneficiary=beneficiary, reason="Payer address does not match expected wallet")
@@ -280,8 +287,34 @@ class BlockchainTransactionVerifier:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, buyer=payer, payer=payer, beneficiary=beneficiary, reason="Event timestamp tidak cocok dengan block timestamp")
 
             payment_token = parsed["payment_token"]
-            if self.allowed_payment_tokens and payment_token != "0x" + ("0" * 40) and payment_token not in self.allowed_payment_tokens:
+            if payment_token not in self.allowed_payment_tokens:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, buyer=payer, payer=payer, beneficiary=beneficiary, payment_token=payment_token, reason="Payment token tidak diizinkan")
+
+            amount_paid_raw = parsed["amount_paid_raw"]
+            if payment_token == _ZERO_ADDRESS:
+                tx_value = _safe_int_hex(transaction.get("value"))
+                if tx_value != amount_paid_raw:
+                    return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, buyer=payer, payer=payer, beneficiary=beneficiary, payment_token=payment_token, reason="BNB transaction value does not match purchase event")
+            else:
+                transfer_topic0 = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+                matching_transfer = False
+                for payment_log in receipt.get("logs") or []:
+                    topics = payment_log.get("topics") or []
+                    if normalize_address(payment_log.get("address")) != payment_token or len(topics) != 3:
+                        continue
+                    if str(topics[0]).lower() != transfer_topic0:
+                        continue
+                    transfer_from = self._decode_indexed_address(topics[1])
+                    transfer_to = self._decode_indexed_address(topics[2])
+                    try:
+                        transfer_amount = self._decode_uint256_words(payment_log.get("data"))[0]
+                    except (ValueError, IndexError):
+                        continue
+                    if transfer_from == payer and transfer_to == self.treasury_address and transfer_amount == amount_paid_raw:
+                        matching_transfer = True
+                        break
+                if not matching_transfer:
+                    return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, buyer=payer, payer=payer, beneficiary=beneficiary, payment_token=payment_token, reason="Treasury ERC20 Transfer event does not match purchase event")
 
             usd_value = parsed["usd_value_wei"]
             if usd_value < MIN_PURCHASE_USD_WEI:
@@ -306,7 +339,7 @@ class BlockchainTransactionVerifier:
                 payer=payer,
                 beneficiary=beneficiary,
                 payment_token=payment_token,
-                amount_paid_raw=parsed["amount_paid_raw"],
+                amount_paid_raw=amount_paid_raw,
                 usd_value_wei=usd_value,
                 voin_amount_wei=parsed["voin_amount_wei"],
                 batch_id=parsed["batch_id"],
