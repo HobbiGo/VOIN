@@ -18,7 +18,7 @@ ACCOUNT_KEYS = {}
 
 def register_account_keys(address: str, pk_ecdsa: str, pk_mldsa_hex: str):
     """Mendaftarkan Public Key ML-DSA milik pengguna."""
-    if not isinstance(address, str) or not Account.is_address(address):
+    if not isinstance(address, str) or not Web3.is_address(address):
         raise ValueError("Invalid wallet address")
     if not isinstance(pk_mldsa_hex, str) or not pk_mldsa_hex.strip():
         raise ValueError("Invalid ML-DSA public key")
@@ -39,7 +39,7 @@ def verify_hybrid_tx(
     """Fungsi verifikasi gabungan (ECDSA + ML-DSA) untuk ledger."""
     if not isinstance(message, (bytes, bytearray)):
         return False
-    if not isinstance(expected_address, str) or not Account.is_address(expected_address):
+    if not isinstance(expected_address, str) or not Web3.is_address(expected_address):
         return False
     if not isinstance(sig_ecdsa, str) or not isinstance(sig_mldsa_hex, str):
         return False
@@ -96,7 +96,7 @@ class VOINWalletVerification:
     def create_challenge(self, wallet_address: str) -> str:
         if not isinstance(wallet_address, str):
             raise TypeError("Wallet address must be a string")
-        if not Account.is_address(wallet_address):
+        if not Web3.is_address(wallet_address):
             raise ValueError("Invalid wallet address")
 
         now = time.time()
