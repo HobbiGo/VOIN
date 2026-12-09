@@ -119,6 +119,7 @@ contract VoinVesting {
         require(!termScheduleConfigured, "VoinVesting: schedule already configured");
         require(block.timestamp > PRESALE_END, "VoinVesting: presale not closed");
         require(distributionStart_ >= block.timestamp, "VoinVesting: start in past");
+        require(token.balanceOf(address(this)) >= totalAllocated, "VoinVesting: allocation not funded");
         require(term1Unlock_ == distributionStart_, "VoinVesting: term 1 must equal start");
         require(term2Unlock_ > term1Unlock_, "VoinVesting: invalid term 2");
         require(term3Unlock_ > term2Unlock_, "VoinVesting: invalid term 3");
@@ -175,7 +176,8 @@ contract VoinVesting {
         require(termId >= 1 && termId <= 3, "VoinVesting: invalid term");
         require(block.timestamp >= termUnlockTimestamps[termId - 1], "VoinVesting: term locked");
         require(!termClaimed(msg.sender, termId), "VoinVesting: term already claimed");
-        _claimOneTerm(msg.sender, termId);
+        uint256 amount = _claimOneTerm(msg.sender, termId);
+        emit TokensClaimed(msg.sender, amount);
     }
 
     /// @notice Backward-compatible claim: claims every term currently unlocked and not yet claimed.
