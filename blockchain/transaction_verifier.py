@@ -321,8 +321,8 @@ class BlockchainTransactionVerifier:
             self._verify_payment_transfer(
                 tx, receipt, buyer, payment_token, parsed_event["amount_paid_raw"]
             )
-            if self.allowed_payment_tokens and payment_token not in self.allowed_payment_tokens:
-                return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, buyer=buyer, payment_token=payment_token, reason="Payment token tidak diizinkan")
+            if payment_token not in self.allowed_payment_tokens:
+                return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, buyer=buyer, payment_token=payment_token, reason="Payment token tidak diizinkan atau allowlist belum dikonfigurasi")
             usd_value_wei = parsed_event["usd_value_wei"]
             voin_amount_wei = parsed_event["voin_amount_wei"]
             batch_id = parsed_event["batch_id"]
