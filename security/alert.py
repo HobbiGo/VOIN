@@ -431,5 +431,5 @@ class VOINAlertEngine:
             "duplicate_prevention": True,
             "risk_classification": True,
             "incident_management": True,
-            "status": "READY_FOR_TESTING"
+            "status": get_network_context()["status"]
         }
