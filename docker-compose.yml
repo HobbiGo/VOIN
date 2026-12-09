@@ -9,6 +9,7 @@ services:
     restart: unless-stopped
     environment:
       PORT: "5000"
+      VOIN_DB_PATH: /code/data/voin.db
 
   voin-node-2:
     build: .
@@ -20,6 +21,7 @@ services:
     restart: unless-stopped
     environment:
       PORT: "5000"
+      VOIN_DB_PATH: /code/data/voin.db
     depends_on:
       - voin-node-1
 
@@ -33,5 +35,6 @@ services:
     restart: unless-stopped
     environment:
       PORT: "5000"
+      VOIN_DB_PATH: /code/data/voin.db
     depends_on:
       - voin-node-1
