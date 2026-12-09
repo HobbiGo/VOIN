@@ -123,7 +123,7 @@ def test_create_wallet_authentication(
     integration,
     security_integration
 ):
-    wallet_address = "0x1234567890abcdef"
+    wallet_address = "0x1234567890abcdef1234567890abcdef12345678"
 
     response = integration.create_wallet_authentication(
         wallet_address=wallet_address
@@ -142,7 +142,7 @@ def test_verify_wallet_authentication(
     integration,
     security_integration
 ):
-    wallet_address = "0x1234567890abcdef"
+    wallet_address = "0x1234567890abcdef1234567890abcdef12345678"
     challenge_id = "challenge-test-001"
     signature = "test-signature"
 
