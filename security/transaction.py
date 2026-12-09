@@ -4,7 +4,7 @@ VOIN TRANSACTION SECURITY ENGINE V1.1
 Transaction validation, integrity verification,
 duplicate request protection and status management.
 
-Target Environment: BSC Mainnet (Chain ID 56) / EVM
+Target Environment: explicitly selected BSC network / EVM
 """
 
 import os
@@ -176,9 +176,12 @@ class VOINTransactionSecurity:
         receiver,
         amount,
         asset="VOIN",
-        network="BSC_MAINNET",
+        network=None,
         idempotency_key=None
     ):
+
+        if network is None:
+            network = self.network
 
         validation = self.validate_transaction(
             sender,
