@@ -1,5 +1,7 @@
 import pytest
 
+from presale_contract import PresaleService, VerificationResult
+
 from blockchain.transaction_verifier import (
     BlockchainTransactionVerifier,
     ERC20_TRANSFER_TOPIC0,
@@ -81,3 +83,38 @@ def test_payment_token_allowlist_accepts_only_explicit_tokens():
     verifier.allowed_payment_tokens = {allowed}
     assert verifier._is_payment_token_allowed(allowed) is True
     assert verifier._is_payment_token_allowed(rejected) is False
+
+
+def test_presale_service_calls_current_verifier_signature_without_legacy_argument():
+    class FakeVerifier:
+        def __init__(self):
+            self.received = None
+
+        def verify_presale_transaction(self, tx_hash, expected_buyer=None):
+            self.received = (tx_hash, expected_buyer)
+            return VerificationResult(
+                valid=True,
+                tx_hash=tx_hash,
+                chain_id=56,
+                block_number=123,
+                buyer=expected_buyer,
+                payment_token=ZERO_ADDRESS,
+                usd_value_wei=25 * (10 ** 18),
+                voin_amount_wei=2500 * (10 ** 18),
+                batch_id=1,
+                timestamp=1_800_000_000,
+                reason="Verified test fixture",
+            )
+
+    verifier = FakeVerifier()
+    service = PresaleService(verifier=verifier, state_file="", require_tx_hash=True)
+    wallet = "0x" + "b" * 40
+    tx_hash = "0x" + "1" * 64
+    status, result = service.process_buy({
+        "wallet_address": wallet,
+        "amount_paid": 25,
+        "tx_hash": tx_hash,
+    })
+    assert status == 200
+    assert result["status"] == "success"
+    assert verifier.received == (tx_hash, wallet)
