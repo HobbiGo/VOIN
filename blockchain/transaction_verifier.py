@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set
 
 
-DEFAULT_TREASURY_ADDRESS = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
+DEFAULT_TREASURY_ADDRESS = os.getenv("TREASURY_ADDRESS", "").strip()
 DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "https://bsc-dataseed.binance.org/")
 
 PRESALE_START_TIMESTAMP = 1796083200  # 2026-12-01 00:00:00 UTC
