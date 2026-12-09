@@ -484,12 +484,14 @@
                 </div>
 
                 <div class="space-y-4">
-                    <div>
-                        <div class="flex justify-between items-center mb-1.5">
-                            <label for="walletAddress" class="block text-sm font-medium text-slate-100">Your VOIN Wallet Address</label>
-                            <button type="button" onclick="openWalletModal()" class="text-xs sm:text-sm text-cyan-300 hover:underline font-medium cursor-pointer">Select Wallet</button>
+                    <div class="rounded-xl border border-cyan-400/30 bg-[#070b1f]/70 p-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <p class="text-sm font-medium text-slate-100">Customer Wallet</p>
+                                <p id="connectedWalletLabel" class="text-xs text-slate-400 mt-1">Wallet not connected</p>
+                            </div>
+                            <button type="button" onclick="openWalletModal()" class="px-4 py-2 rounded-lg border border-cyan-400/50 text-cyan-200 text-xs font-semibold">Connect Wallet</button>
                         </div>
-                        <input type="text" id="walletAddress" placeholder="0x..." class="w-full bg-[#070b1f]/80 border border-slate-500/80 rounded-xl px-4 py-3 text-sm sm:text-base text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400">
                     </div>
                     <div>
                         <div class="flex justify-between items-center mb-1.5">
@@ -593,31 +595,10 @@
         <div class="glass-panel max-w-md w-full rounded-3xl p-6 relative">
             <button type="button" onclick="closeWalletModal()" class="absolute top-4 right-4 text-slate-300 hover:text-white text-xl cursor-pointer">&times;</button>
             <h3 class="font-display text-lg sm:text-xl font-bold text-white">Connect Your Wallet</h3>
-            <p class="text-xs sm:text-sm text-slate-200 mt-1 mb-4">Choose a wallet provider or enter a VOIN address to continue to Presale &amp; Dashboard.</p>
-
-            <div class="space-y-2.5 text-sm mb-4">
-                <button type="button" onclick="selectWalletProvider('MetaMask')" class="w-full glass-tile p-3.5 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                    <span>MetaMask</span><span class="text-cyan-300">Connect &rarr;</span>
-                </button>
-                <button type="button" onclick="selectWalletProvider('Trust Wallet')" class="w-full glass-tile p-3.5 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                    <span>Trust Wallet</span><span class="text-cyan-300">Connect &rarr;</span>
-                </button>
-                <button type="button" onclick="selectWalletProvider('Coinbase Wallet')" class="w-full glass-tile p-3.5 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                    <span>Coinbase Wallet</span><span class="text-cyan-300">Connect &rarr;</span>
-                </button>
-                <button type="button" onclick="selectWalletProvider('WalletConnect')" class="w-full glass-tile p-3.5 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                    <span>WalletConnect</span><span class="text-cyan-300">Connect &rarr;</span>
-                </button>
-            </div>
-
-            <div class="border-t border-purple-500/20 pt-4">
-                <label for="modalManualAddress" class="block text-xs font-semibold text-slate-200 mb-1.5">Or Enter Wallet Address Directly</label>
-                <div class="flex gap-2">
-                    <input type="text" id="modalManualAddress" placeholder="0x..." class="flex-1 bg-[#070b1f] border border-slate-600/80 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400">
-                    <button type="button" onclick="saveManualWallet()" class="btn-primary-voin px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer shrink-0">
-                        Use Wallet
-                    </button>
-                </div>
+            <p class="text-xs sm:text-sm text-slate-200 mt-1 mb-4">Connect your own customer wallet. VOIN only reads the address approved by your wallet provider; typing an address is not a connection.</p>
+            <div class="space-y-3">
+                <button type="button" onclick="selectWalletProvider()" class="w-full btn-primary-voin p-3.5 rounded-xl font-semibold text-white cursor-pointer">Connect Browser Wallet</button>
+                <p class="text-xs text-slate-400">On mobile, open this page inside your wallet app browser. A normal browser without a wallet provider cannot approve a connection.</p>
             </div>
         </div>
     </div>
@@ -738,27 +719,34 @@
             return record;
         }
 
+        function getInjectedWalletProvider() {
+            const injected = window.ethereum;
+            if (injected && typeof injected.request === "function") return injected;
+            const providers = injected && Array.isArray(injected.providers) ? injected.providers : [];
+            return providers.find((item) => item && typeof item.request === "function") || null;
+        }
+
         function updateWalletUI(address, provider = "") {
             const navText = document.getElementById("navWalletText");
             const navDot = document.getElementById("navWalletDot");
-            const input = document.getElementById("walletAddress");
-
+            const label = document.getElementById("connectedWalletLabel");
             if (address) {
-                input.value = address;
                 navText.innerText = `${address.slice(0, 6)}...${address.slice(-4)}`;
                 navDot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+                if (label) label.innerText = `${address.slice(0, 6)}...${address.slice(-4)} • Connected`;
                 localStorage.setItem(STORAGE_WALLET_KEY, address);
-                if (provider) localStorage.setItem(STORAGE_PROVIDER_KEY, provider);
+                localStorage.setItem(STORAGE_PROVIDER_KEY, provider || "Injected wallet");
             } else {
                 navText.innerText = "Connect Wallet";
                 navDot.className = "w-2 h-2 rounded-full bg-slate-400";
+                if (label) label.innerText = "Wallet not connected";
+                localStorage.removeItem(STORAGE_WALLET_KEY);
+                localStorage.removeItem(STORAGE_PROVIDER_KEY);
             }
         }
 
         function openWalletModal() {
             const modal = document.getElementById("walletModal");
-            const currentVal = document.getElementById("walletAddress").value.trim() || localStorage.getItem(STORAGE_WALLET_KEY) || "";
-            document.getElementById("modalManualAddress").value = currentVal;
             modal.classList.remove("hidden");
             modal.classList.add("flex");
         }
@@ -769,54 +757,28 @@
             modal.classList.remove("flex");
         }
 
-        async function selectWalletProvider(providerName) {
-            let selectedAddress = localStorage.getItem(STORAGE_WALLET_KEY) || "";
-
-            if (window.ethereum) {
-                try {
-                    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-                    if (accounts && accounts[0]) {
-                        selectedAddress = accounts[0];
-                    }
-                } catch (err) {
-                    console.warn("Provider request cancelled:", err);
-                }
+        async function selectWalletProvider() {
+            const provider = getInjectedWalletProvider();
+            if (!provider) {
+                await Swal.fire({ ...swalTheme, title: "Wallet Provider Not Detected", text: "Open this website inside your MetaMask, Trust Wallet, Coinbase Wallet or another compatible wallet app browser. A typed address cannot connect a wallet.", icon: "info" });
+                return;
             }
-
-            if (!selectedAddress) {
-                const typed = document.getElementById("modalManualAddress").value.trim();
-                selectedAddress = typed || "0x742d35Cc6634C0532925a3b844Bc454e4438f44e";
-            }
-
-            updateWalletUI(selectedAddress, providerName);
-            closeWalletModal();
-
-            const result = await Swal.fire({
-                ...swalTheme,
-                title: `${providerName} Connected`,
-                html: `<p style="font-size:14px;color:#cbd5e1;">Active Wallet: <strong style="color:#67e8f9;">${selectedAddress}</strong></p>`,
-                icon: "success",
-                showCancelButton: true,
-                confirmButtonText: "Go to Dashboard",
-                cancelButtonText: "Stay on Presale"
-            });
-
-            if (result.isConfirmed) {
-                window.location.href = "dashboard.html";
-            } else {
-                document.getElementById("amountPaid").focus();
+            try {
+                const accounts = await provider.request({ method: "eth_requestAccounts" });
+                const address = Array.isArray(accounts) ? accounts[0] : "";
+                if (!/^0x[a-fA-F0-9]{40}$/.test(address || "")) throw new Error("Wallet provider returned no valid account.");
+                updateWalletUI(address, "Injected wallet");
+                closeWalletModal();
+                const result = await Swal.fire({ ...swalTheme, title: "Wallet Connected", html: `<p style="font-size:14px;color:#cbd5e1;">Customer wallet: <strong style="color:#67e8f9;">${address}</strong></p>`, icon: "success", showCancelButton: true, confirmButtonText: "Go to Dashboard", cancelButtonText: "Stay on Presale" });
+                if (result.isConfirmed) window.location.href = "dashboard.html";
+            } catch (err) {
+                await Swal.fire({ ...swalTheme, title: "Connection Not Completed", text: err && err.code === 4001 ? "The wallet connection request was rejected." : (err.message || "Could not connect to the wallet provider."), icon: "warning" });
             }
         }
 
-        function saveManualWallet() {
-            const addr = document.getElementById("modalManualAddress").value.trim();
-            if (!addr) {
-                Swal.fire({ ...swalTheme, title: "Invalid Address", text: "Please enter a valid VOIN wallet address.", icon: "error" });
-                return;
-            }
-            updateWalletUI(addr, "Manual Wallet");
-            closeWalletModal();
-            Swal.fire({ ...swalTheme, title: "Wallet Set", text: `Active wallet set to ${addr}.`, icon: "success" });
+        const activeWalletProvider = getInjectedWalletProvider();
+        if (activeWalletProvider && typeof activeWalletProvider.on === "function") {
+            activeWalletProvider.on("accountsChanged", (accounts) => updateWalletUI(accounts && accounts[0] ? accounts[0] : "", "Injected wallet"));
         }
 
         function openWhitepaperSummary() {
@@ -935,7 +897,7 @@
         }
 
         async function buyTokens() {
-            const address = document.getElementById("walletAddress").value.trim();
+            const address = (localStorage.getItem(STORAGE_WALLET_KEY) || "").trim();
             const amount = parseFloat(document.getElementById("amountPaid").value);
             const buyBtn = document.getElementById("buyBtn");
             const activeBatch = Number(document.getElementById("currentBatch").innerText) || 1;
@@ -943,8 +905,8 @@
             if (!address || Number.isNaN(amount) || amount < MIN_PURCHASE_USD || amount > MAX_PURCHASE_USD_PER_BATCH) {
                 Swal.fire({
                     ...swalTheme,
-                    title: "Invalid Purchase Amount",
-                    text: `Please enter a valid wallet address and payment amount between $${MIN_PURCHASE_USD} and $${MAX_PURCHASE_USD_PER_BATCH.toLocaleString("en-US")} per wallet per batch.`,
+                    title: address ? "Invalid Purchase Amount" : "Connect Customer Wallet",
+                    text: address ? `Enter a payment amount between ${MIN_PURCHASE_USD} and ${MAX_PURCHASE_USD_PER_BATCH.toLocaleString("en-US")} per wallet per batch.` : "Connect your wallet through a compatible wallet app before continuing.",
                     icon: "error"
                 });
                 return;
@@ -1067,11 +1029,15 @@
             }
         }
 
-        const savedWallet = localStorage.getItem(STORAGE_WALLET_KEY);
-        const savedProvider = localStorage.getItem(STORAGE_PROVIDER_KEY) || "";
-        if (savedWallet) {
-            updateWalletUI(savedWallet, savedProvider);
-        }
+        // A saved address is not proof of an active wallet connection. Re-check with the provider.
+        (async () => {
+            const provider = getInjectedWalletProvider();
+            if (!provider) { updateWalletUI(""); return; }
+            try {
+                const accounts = await provider.request({ method: "eth_accounts" });
+                updateWalletUI(accounts && accounts[0] ? accounts[0] : "", "Injected wallet");
+            } catch (_) { updateWalletUI(""); }
+        })();
 
         updateEstimatedVoin();
         loadStats();
