@@ -1,7 +1,8 @@
 """Shared, fail-closed network metadata for VOIN security components.
 
-Network selection is owned by blockchain.network_config. Security components
-must never infer Mainnet when configuration is absent.
+Network selection is owned by blockchain.network_config. Security components must never infer Mainnet when configuration is absent.
+The NETWORK_SELECTED status confirms selection only; it does not imply that an
+RPC, contract deployment, or production environment has been verified.
 """
 import os
 
