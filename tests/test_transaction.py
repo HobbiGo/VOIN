@@ -5,6 +5,16 @@ Tests transaction validation, integrity,
 idempotency protection and status management.
 """
 
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
 from security.transaction import VOINTransactionSecurity
 
 
