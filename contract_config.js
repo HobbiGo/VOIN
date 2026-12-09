@@ -104,8 +104,13 @@ const VOIN_PRESALE_CONFIG = {
       "function getRemainingWalletQuotaUsd(address wallet, uint256 batchId) view returns (uint256)",
       "function setPaused(bool value)",
       "function buyWithBNB() payable",
+      "function buyWithBNBFor(address beneficiary) payable",
       "function buyWithToken(address tokenAddress, uint256 tokenAmount)",
+      "function buyWithTokenFor(address tokenAddress, uint256 tokenAmount, address beneficiary)",
+      "function getRemainingWalletQuotaUsd(address wallet, uint256 batchId) view returns (uint256)",
+      "function totalPurchasedVoinByWallet(address wallet) view returns (uint256)",
       "event TokensPurchased(address indexed buyer, address indexed paymentToken, uint256 amountPaidRaw, uint256 usdValue, uint256 voinAmount, uint256 indexed batchId, uint256 timestamp)",
+      "event TokensPurchasedFor(address indexed payer, address indexed beneficiary, address indexed paymentToken, uint256 amountPaidRaw, uint256 usdValue, uint256 voinAmount, uint256 batchId, uint256 timestamp)",
     ],
     voinVesting: [
       "function schedules(address beneficiary) view returns (uint256 totalAllocated, uint256 claimed)",
