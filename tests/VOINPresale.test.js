@@ -180,12 +180,13 @@ describe("VOIN security suite", function () {
     const start = 1861919999 + 100;
     const term2 = start + 100 * 24 * 60 * 60;
     const term3 = start + 200 * 24 * 60 * 60;
+    await vesting.setAllocator(owner.address, true);
     await vesting.configureTermSchedule(start, start, term2, term3);
 
     await expect(vesting.configureTermSchedule(start, start, term2, term3))
       .to.be.revertedWith("VoinVesting: schedule already configured");
-    await expect(vesting.connect(presale).addAllocation(buyer.address, 1, 1))
-      .to.be.revertedWith("VoinVesting: not allocator");
+    await expect(vesting.addAllocation(buyer.address, 1, 1))
+      .to.be.revertedWith("VoinVesting: allocations finalized");
   });
 
   it("rejects a third term beyond the 12-month distribution limit", async function () {
