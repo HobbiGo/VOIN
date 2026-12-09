@@ -58,6 +58,7 @@ The investor dashboard uses a server-side wallet challenge/session flow:
 - Configure `VOIN_PUBLIC_DOMAIN` to the exact public dashboard hostname (hostname only, without scheme or path). This hostname is also the only browser origin allowed by credentialed API CORS.
 - Configure `apiBaseUrl` in `contract_config.js` to the HTTPS API origin when the API is hosted separately. Leave it empty only when `/api` is reverse-proxied on the dashboard origin.
 - Set `INVESTOR_COOKIE_SECURE=true` when served over HTTPS. For a cross-site Pages-to-API deployment, use `INVESTOR_COOKIE_SAMESITE=None`; the server rejects `None` unless Secure cookies are enabled.
+- Set `VOIN_ALLOWED_PAYMENT_TOKENS` on the API server to a comma-separated allowlist of exact BSC payment-token contract addresses. An empty or missing allowlist rejects all presale payment-token events. Include the zero address only if native BNB payment is explicitly enabled and verified for the deployed contract.
 - The browser requests a one-time challenge, signs the message with the connected wallet, and sends the signature to the server for verification.
 - The server stores only a hash of the session token. The raw token is delivered in an HttpOnly, Secure cookie. `SameSite=None` is required when the dashboard and API use different sites; credentialed CORS is restricted to `https://VOIN_PUBLIC_DOMAIN`.
 - Dashboard purchase history is read from the server-side verified transaction ledger and is scoped to the authenticated wallet. Browser storage is not an authoritative purchase record.
