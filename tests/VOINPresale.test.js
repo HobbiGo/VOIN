@@ -204,7 +204,7 @@ describe("VOIN security suite", function () {
 
   it("does not permit vesting configuration before presale closes", async function () {
     await expect(
-      vesting.configureTermSchedule(PRESALE_START + 100, PRESALE_START + 100, PRESALE_START + 200, PRESALE_START + 300)
+      vesting.configureTermSchedule(PRESALE_START + 1000, PRESALE_START + 1000, PRESALE_START + 2000, PRESALE_START + 3000)
     ).to.be.revertedWith("VoinVesting: presale not closed");
   });
 
