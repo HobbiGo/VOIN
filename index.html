@@ -570,7 +570,7 @@
         <div class="space-y-3 text-sm sm:text-base">
             <details class="glass-panel rounded-2xl p-4 sm:p-5" open>
                 <summary class="font-semibold cursor-pointer text-white">How do I buy VOIN tokens?</summary>
-                <p class="text-slate-200 mt-2">Connect or enter your wallet address (<code>0x...</code>) and payment amount ($25 to $10,000 per wallet per batch) in the Presale section, then click <strong>Buy VOIN</strong>.</p>
+                <p class="text-slate-200 mt-2">Connect your customer wallet through a compatible wallet provider and enter the payment amount in the Presale section. Manual wallet-address entry is disabled.</p>
             </details>
             <details class="glass-panel rounded-2xl p-4 sm:p-5">
                 <summary class="font-semibold cursor-pointer text-white">What is the minimum and maximum purchase per batch?</summary>
@@ -611,7 +611,6 @@
         const MAX_PER_BATCH = VOIN_CFG?.batchVoinAllocation ? Number(VOIN_CFG.batchVoinAllocation) : 15600000;
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
         const MAX_PURCHASE_USD_PER_BATCH = VOIN_CFG?.limitsUsd?.maxPurchaseUsdPerWalletPerBatch ? Number(VOIN_CFG.limitsUsd.maxPurchaseUsdPerWalletPerBatch) : 10000;
-        const TREASURY_ADDRESS = VOIN_CFG?.treasuryAddress || "0xAEb22359588A50e6F746004E66418Eb2c978dAA2";
         const STORAGE_WALLET_KEY = "voin_wallet_address";
         const STORAGE_PROVIDER_KEY = "voin_wallet_provider";
         const STORAGE_HISTORY_KEY = "voin_wallet_history";
@@ -792,7 +791,6 @@
                         <p><strong style="color:#c084fc;">Presale Allocation:</strong> 156,000,000 VOIN (60%)</p>
                         <p><strong style="color:#67e8f9;">Batch Structure:</strong> 10 Batches &times; 15,600,000 VOIN</p>
                         <p><strong style="color:#c084fc;">Purchase Rule:</strong> Min $${MIN_PURCHASE_USD} &bull; Max $${MAX_PURCHASE_USD_PER_BATCH.toLocaleString("en-US")} / Wallet / Batch</p>
-                        <p><strong style="color:#67e8f9;">Treasury:</strong> ${TREASURY_ADDRESS}</p>
                         <p><strong style="color:#c084fc;">Presale Schedule:</strong> Dec 1, 2026 - Dec 2028</p>
                     </div>
                 `,
