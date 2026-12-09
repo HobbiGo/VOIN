@@ -58,3 +58,19 @@ def test_selected_network_can_use_explicit_rpc_override():
 def test_transaction_verifier_no_longer_has_implicit_mainnet_defaults():
     with pytest.raises(ValueError):
         BlockchainTransactionVerifier()
+
+def test_legacy_verifier_no_longer_has_implicit_network_defaults():
+    from presale_contract import BlockchainTransactionVerifier as LegacyVerifier
+
+    with pytest.raises(ValueError):
+        LegacyVerifier()
+
+
+def test_mainnet_chain_id_requires_explicit_mainnet_selection():
+    config = resolve_network_config({"VOIN_NETWORK": "MAINNET"})
+    assert config.chain_id == 56
+
+
+def test_testnet_chain_id_requires_explicit_testnet_selection():
+    config = resolve_network_config({"VOIN_NETWORK": "TESTNET"})
+    assert config.chain_id == 97
