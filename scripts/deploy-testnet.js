@@ -25,11 +25,6 @@ async function main() {
     throw new Error("ORACLE_MAX_AGE_SECONDS harus antara 1 dan 86400.");
   }
 
-  const vestingDuration = Number(process.env.VESTING_DURATION_SECONDS || 365 * 24 * 60 * 60);
-  if (!Number.isSafeInteger(vestingDuration) || vestingDuration <= 0) {
-    throw new Error("VESTING_DURATION_SECONDS tidak valid.");
-  }
-
   console.log("BSC Testnet chain:", network.chainId.toString());
   console.log("Deployer/Treasury:", deployer.address);
   console.log("BNB/USD feed:", feedAddress, "max age:", feedMaxAge);
