@@ -242,7 +242,8 @@ class BlockchainTransactionVerifier:
             if chain_id != self.expected_chain_id:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, reason=f"Chain ID mismatch: got {chain_id}, expected {self.expected_chain_id}")
 
-            if self.get_code(self.presale_contract) in ("0x", "0x0"):
+            deployed_code = self.get_code(self.presale_contract)
+            if not re.fullmatch(r"0x[0-9a-fA-F]+", deployed_code) or re.fullmatch(r"0x0+", deployed_code):
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, reason="Presale address has no deployed bytecode")
 
             transaction = self.get_transaction(normalized_hash)
@@ -319,6 +320,11 @@ class BlockchainTransactionVerifier:
             usd_value = parsed["usd_value_wei"]
             if usd_value < MIN_PURCHASE_USD_WEI:
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, buyer=payer, payer=payer, beneficiary=beneficiary, usd_value_wei=usd_value, reason="Purchase below $25 minimum")
+
+            # Solidity fixes each batch price at batchId * 0.01 USD.
+            expected_voin_amount = (usd_value * (10 ** 18)) // (parsed["batch_id"] * (10 ** 16))
+            if parsed["voin_amount_wei"] != expected_voin_amount:
+                return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, buyer=payer, payer=payer, beneficiary=beneficiary, usd_value_wei=usd_value, voin_amount_wei=parsed["voin_amount_wei"], reason="VOIN entitlement does not match the configured batch price")
 
             try:
                 spent = self.get_batch_spent_usd_wei(beneficiary, parsed["batch_id"])
