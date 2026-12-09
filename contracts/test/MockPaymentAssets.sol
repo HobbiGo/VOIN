@@ -6,6 +6,7 @@ contract MockPriceFeed {
     int256 public answer;
     uint256 public updatedAt;
     uint80 public roundId = 1;
+    uint80 public answeredInRound = 1;
 
     constructor(uint8 decimals_, int256 answer_) {
         decimals = decimals_;
@@ -17,14 +18,20 @@ contract MockPriceFeed {
         answer = answer_;
         updatedAt = block.timestamp;
         roundId++;
+        answeredInRound = roundId;
     }
 
     function setUpdatedAt(uint256 timestamp_) external {
         updatedAt = timestamp_;
     }
 
+    function setRoundData(uint80 roundId_, uint80 answeredInRound_) external {
+        roundId = roundId_;
+        answeredInRound = answeredInRound_;
+    }
+
     function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
-        return (roundId, answer, updatedAt, updatedAt, roundId);
+        return (roundId, answer, updatedAt, updatedAt, answeredInRound);
     }
 }
 
