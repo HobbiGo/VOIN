@@ -429,5 +429,5 @@ class VOINAlertEngine:
             "duplicate_prevention": True,
             "risk_classification": True,
             "incident_management": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
