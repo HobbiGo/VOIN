@@ -4,6 +4,27 @@ const PLANNED_MAX_SUPPLY = 260_000_000;
 const MAINNET_EXPLORER_BASE = "https://bscscan.com";
 const TESTNET_EXPLORER_BASE = "https://testnet.bscscan.com";
 
+const PRESALE_PUBLIC_CONFIG = {
+  treasuryAddress: "0xAEb22359588A50e6F746004E66418Eb2c978dAA2",
+  schedule: {
+    startTimestampUtc: 1796083200,
+    endTimestampUtc: 1861919999,
+    startLabel: "1 Desember 2026",
+    endLabel: "31 Desember 2028",
+  },
+  limitsUsd: {
+    minPurchaseUsd: 25,
+    maxPurchaseUsdPerWalletPerBatch: 10000,
+    totalBatches: 10,
+    batchVoinAllocation: "15600000",
+    totalPresaleVoinAllocation: "156000000",
+  },
+  supportedChains: {
+    bscMainnet: { chainId: 56, chainIdHex: "0x38", name: "BNB Smart Chain", explorerUrl: "https://bscscan.com" },
+    bscTestnet: { chainId: 97, chainIdHex: "0x61", name: "BNB Smart Chain Testnet", explorerUrl: "https://testnet.bscscan.com" },
+  },
+};
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -86,6 +107,30 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
       ...extraHeaders,
     },
   });
+}
+
+async function handlePresaleConfig(env) {
+  const chainId = resolveChainId(env);
+  const rpcUrl = chainId === null ? null : resolveRpcUrl(env, chainId);
+  if (chainId === null || rpcUrl === null || !(await rpcMatchesChain(rpcUrl, chainId))) {
+    return jsonResponse({
+      status: "MISCONFIGURED",
+      message: "Presale config unavailable: explicitly select BSC_TESTNET or BSC_MAINNET and provide a matching RPC/Chain ID.",
+    }, 503, { "Access-Control-Allow-Origin": "*" });
+  }
+
+  return jsonResponse({
+    status: "OK",
+    presale: {
+      ...PRESALE_PUBLIC_CONFIG,
+      treasuryAddress: String(env.TREASURY_ADDRESS || PRESALE_PUBLIC_CONFIG.treasuryAddress).trim(),
+      contracts: {
+        voinToken: String(env.VOIN_TOKEN_ADDRESS || "").trim(),
+        voinPresale: String(env.VOIN_PRESALE_CONTRACT || "").trim(),
+        voinVesting: String(env.VOIN_VESTING_CONTRACT || "").trim(),
+      },
+    },
+  }, 200, { "Access-Control-Allow-Origin": "*" });
 }
 
 async function handleApi(request, env, url) {
@@ -408,6 +453,28 @@ Contract: ${safeContract}</div>
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Token",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (url.pathname === "/presale/config") {
+      if (request.method !== "GET") {
+        return jsonResponse({ status: "METHOD_NOT_ALLOWED" }, 405, {
+          "Access-Control-Allow-Origin": "*",
+          "Allow": "GET, OPTIONS",
+        });
+      }
+      return handlePresaleConfig(env);
+    }
 
     if (url.pathname.startsWith("/api/")) {
       return handleApi(request, env, url);
