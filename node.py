@@ -256,7 +256,7 @@ def _customer_origin_allowed():
         return False
     configured = {
         item.strip().rstrip("/")
-        for item in (os.getenv("CUSTOMER_AUTH_ALLOWED_ORIGINS") or "").split(",")
+        for item in (os.getenv("API_CORS_ALLOWED_ORIGINS") or os.getenv("CUSTOMER_AUTH_ALLOWED_ORIGINS") or "").split(",")
         if item.strip()
     }
     if origin.rstrip("/") in configured:
