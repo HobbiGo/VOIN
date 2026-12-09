@@ -2,6 +2,9 @@
 VOIN SECURITY GATEWAY ENGINE V1.1.1 (BSC Mainnet / Chain ID 56)
 """
 
+from security.network_context import get_network_context
+
+
 import re
 
 from security.api import VOINSecurityAPIEngine
@@ -10,7 +13,6 @@ from security.http_server import VOINSecurityHTTPServer
 from security.integration import VOINSecurityIntegration
 from security.middleware import VOINSecurityMiddleware
 
-DEFAULT_CHAIN_ID = 56
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
@@ -137,7 +139,7 @@ class VOINSecurityGateway:
         return {
             "engine": "VOIN Security Gateway",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "security_integration": self.security_integration.VERSION,
             "api_integration": self.api_integration.VERSION,
             "http_server": self.http_server.VERSION,
