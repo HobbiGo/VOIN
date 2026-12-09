@@ -16,6 +16,15 @@ Tests:
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
+import pytest
+
 from security.storage import VOINStorageEngine
 from security.alert import VOINAlertEngine
 
@@ -53,7 +62,7 @@ def test_alert_engine_creation(alert_engine):
     assert info["version"] == "1.0.0"
     assert info["persistent_alerts"] is True
     assert info["duplicate_prevention"] is True
-    assert info["status"] == "READY_FOR_TESTING"
+    assert info["status"] == "NETWORK_SELECTED"
 
 
 def test_risk_classification(alert_engine):
