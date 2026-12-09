@@ -13,14 +13,14 @@ Features:
 - Read-only API endpoints
 """
 
+from security.network_context import get_network_context
+
+
 import hmac
 import re
 
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
-DEFAULT_CHAIN_ID = 56
-
-
 class VOINSecurityAPIEngine:
 
     VERSION = "1.0.0"
@@ -320,7 +320,7 @@ class VOINSecurityAPIEngine:
                 200,
                 {
                     "success": True,
-                    "chain_id": DEFAULT_CHAIN_ID,
+                    "chain_id": get_network_context()["chain_id"],
                     "api_version": self.VERSION,
                     "data": result
                 }
@@ -346,7 +346,7 @@ class VOINSecurityAPIEngine:
         return {
             "engine": "VOIN Security API Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "dashboard_api": True,
             "alert_api": True,
             "monitoring_api": True,
