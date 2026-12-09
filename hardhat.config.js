@@ -15,8 +15,7 @@ module.exports = {
     settings: { optimizer: { enabled: true, runs: 200 } },
   },
   paths: {
-    // Kontrak Solidity saat ini berada di root repository.
-    sources: "./",
+    sources: "./contracts",
     tests: "./tests",
     cache: "./cache",
     artifacts: "./artifacts",
