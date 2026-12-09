@@ -107,6 +107,7 @@ verifier = BlockchainTransactionVerifier(
     presale_contract_address=presale_contract_addr,
     treasury_address=treasury_addr,
     expected_chain_id=MAINNET_CHAIN_ID,
+    tokens_purchased_topic0=(os.getenv("VOIN_TOKENS_PURCHASED_TOPIC0") or "").strip(),
     is_tx_hash_used=is_presale_tx_used,
     get_batch_spent_usd_wei=get_batch_spent_usd_wei,
 )
