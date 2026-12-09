@@ -83,7 +83,9 @@ async function rpcMatchesChain(rpcUrl, expectedChainId) {
 
 function resolveContractAddress(env) {
   const candidate = String(env?.VOIN_CONTRACT_ADDRESS || "").trim();
-  return /^0x[0-9a-fA-F]{40}$/.test(candidate) ? candidate : null;
+  return /^0x[0-9a-fA-F]{40}$/.test(candidate) && !/^0x0{40}$/i.test(candidate)
+    ? candidate
+    : null;
 }
 
 function getNetworkLabel(chainId) {
@@ -109,6 +111,63 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
   });
 }
 
+function isNonZeroAddress(value) {
+  return typeof value === "string"
+    && /^0x[0-9a-fA-F]{40}$/.test(value.trim())
+    && !/^0x0{40}$/i.test(value.trim());
+}
+
+async function getDeployedBytecode(rpcUrl, address) {
+  if (!isNonZeroAddress(address)) return false;
+  try {
+    const response = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "eth_getCode",
+        params: [address.trim(), "latest"],
+        id: 2,
+      }),
+    });
+    if (!response.ok) return false;
+    const payload = await response.json();
+    return !payload?.error
+      && typeof payload?.result === "string"
+      && /^0x[0-9a-fA-F]+$/.test(payload.result)
+      && !/^0x0*$/i.test(payload.result);
+  } catch {
+    return false;
+  }
+}
+
+async function inspectPresaleDeployment(env, rpcUrl) {
+  const token = String(env?.VOIN_TOKEN_ADDRESS || "").trim();
+  const presale = String(env?.VOIN_PRESALE_CONTRACT || "").trim();
+  const vesting = String(env?.VOIN_VESTING_CONTRACT || "").trim();
+  const treasury = String(env?.TREASURY_ADDRESS || "").trim();
+
+  if (![token, presale, vesting, treasury].every(isNonZeroAddress)) {
+    return { ready: false, reason: "Token, Presale, Vesting, dan Treasury addresses wajib valid dan non-zero." };
+  }
+
+  const [tokenCode, presaleCode, vestingCode] = await Promise.all([
+    getDeployedBytecode(rpcUrl, token),
+    getDeployedBytecode(rpcUrl, presale),
+    getDeployedBytecode(rpcUrl, vesting),
+  ]);
+  if (!tokenCode || !presaleCode || !vestingCode) {
+    return {
+      ready: false,
+      reason: "Bytecode Token, Presale, dan Vesting harus tersedia pada jaringan yang dipilih.",
+    };
+  }
+  return {
+    ready: true,
+    addresses: { voinToken: token, voinPresale: presale, voinVesting: vesting, treasury },
+  };
+}
+
 async function handlePresaleConfig(env) {
   const chainId = resolveChainId(env);
   const rpcUrl = chainId === null ? null : resolveRpcUrl(env, chainId);
@@ -119,16 +178,31 @@ async function handlePresaleConfig(env) {
     }, 503, { "Access-Control-Allow-Origin": "*" });
   }
 
+  const deployment = await inspectPresaleDeployment(env, rpcUrl);
+  if (!deployment.ready) {
+    return jsonResponse({
+      status: "NOT_READY",
+      message: deployment.reason,
+      network: { chain_id: chainId, name: getNetworkLabel(chainId) },
+    }, 503, { "Access-Control-Allow-Origin": "*" });
+  }
+
   return jsonResponse({
-    status: "OK",
+    status: "BYTECODE_PRESENT_NOT_AUDIT_VERIFIED",
     presale: {
       ...PRESALE_PUBLIC_CONFIG,
-      treasuryAddress: String(env.TREASURY_ADDRESS || PRESALE_PUBLIC_CONFIG.treasuryAddress).trim(),
+      treasuryAddress: deployment.addresses.treasury,
       contracts: {
-        voinToken: String(env.VOIN_TOKEN_ADDRESS || "").trim(),
-        voinPresale: String(env.VOIN_PRESALE_CONTRACT || "").trim(),
-        voinVesting: String(env.VOIN_VESTING_CONTRACT || "").trim(),
+        voinToken: deployment.addresses.voinToken,
+        voinPresale: deployment.addresses.voinPresale,
+        voinVesting: deployment.addresses.voinVesting,
       },
+    },
+    verification: {
+      chain_id: chainId,
+      bytecode_present: true,
+      source_match: "not_verified",
+      independent_audit: "not_verified",
     },
   }, 200, { "Access-Control-Allow-Origin": "*" });
 }
@@ -144,10 +218,17 @@ async function handleApi(request, env, url) {
     }, 503);
   }
   const networkName = getNetworkLabel(chainId);
-  if (!(await rpcMatchesChain(resolveRpcUrl(env, chainId), chainId))) {
+  const rpcUrl = resolveRpcUrl(env, chainId);
+  if (!rpcUrl || !(await rpcMatchesChain(rpcUrl, chainId))) {
     return jsonResponse({
       ok: false,
       error: "Configured RPC endpoint does not report the selected VOIN network Chain ID.",
+    }, 503);
+  }
+  if (!(await getDeployedBytecode(rpcUrl, contractAddress))) {
+    return jsonResponse({
+      ok: false,
+      error: "VOIN_CONTRACT_ADDRESS has no deployed bytecode on the selected network.",
     }, 503);
   }
 
@@ -180,7 +261,9 @@ async function handleApi(request, env, url) {
       web4_modules_status: {
         core_and_hybrid_pqc_node: "experimental / prototype",
         ai_engine: "planned / research",
-        mainnet_and_live_presale: chainId === 56 ? "active" : "not_active",
+        mainnet_and_live_presale: "not_verified",
+        contract_bytecode: "present",
+        source_match: "not_verified",
       },
       disclaimer:
         "Verify the selected network, Chain ID, and contract address before interacting.",
