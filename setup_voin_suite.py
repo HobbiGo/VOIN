@@ -109,6 +109,11 @@ def update_contract_config_js(
 
 
 def main() -> None:
+    raise RuntimeError(
+        "Deployment script legacy dinonaktifkan. Script ini sebelumnya diarahkan ke BSC Mainnet "
+        "dan tidak kompatibel dengan kontrak oracle terbaru. Gunakan hanya scripts/deploy-testnet.js "
+        "setelah konfigurasi BSC Testnet diverifikasi."
+    )
     print(f"Network Key              : {CHAIN_KEY}")
     print(f"Expected Chain ID        : {EXPECTED_CHAIN_ID}")
     print(f"RPC URL                  : {RPC_URL}")
