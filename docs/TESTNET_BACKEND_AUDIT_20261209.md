@@ -96,3 +96,19 @@ GitHub Actions completed successfully for code commit `9c74355978d902efcda39738a
 - No Render deploy, Neon migration, wallet login against a live DB, RPC receipt lookup, or Testnet smoke test has been performed.
 
 The branch and draft PR are not deployment approval. Keep the PR in draft and do not merge until runtime environment identity and all integration checks are verified.
+
+
+## Neon Testnet branch verification — 2026-12-09
+
+Neon access was confirmed through the connected Neon integration.
+
+- Project: `voin-customer-center` (`jolly-cloud-20783319`), AWS Singapore region.
+- Test branch: `customer-center-security-test` (`br-proud-band-biieqm0t`), non-default branch, parent `main`.
+- Database: `voin_customer_center`.
+- The default Neon `main` branch was inspected read-only and left unchanged. It contains only the `public` schema.
+- The Test branch already contained the customer account, wallet challenge, and session tables/functions. Its challenge table used `consumed_at` and `verify_attempts`, not the column names in the first draft of migration 002. Migration 002 was reconciled to the actual schema before execution.
+- The reconciled migration 002 was applied transactionally to `customer-center-security-test` only. Post-migration catalog checks confirm the new `wallet_auth_attempts` and `investor_ledger` tables and all eight wallet-auth/session functions.
+- Post-migration row counts: investor ledger 0, auth attempts 0, challenges 0, sessions 0. No investor or wallet data was inserted.
+- No Render service, Neon default branch, or Production database was modified.
+
+Runtime API-to-Neon integration remains pending because the dedicated Testnet backend URL and its environment variables have not been configured or verified. The ledger is provisioned but intentionally empty. No purchase/payment endpoint was enabled.
