@@ -208,7 +208,7 @@ contract VoinPresale {
         require(answer > 0, "VoinPresale: invalid oracle answer");
         require(updatedAt != 0 && updatedAt <= block.timestamp, "VoinPresale: invalid oracle timestamp");
         require(block.timestamp - updatedAt <= feed.maxAge, "VoinPresale: stale oracle price");
-        require(answeredInRound > 0, "VoinPresale: incomplete oracle round");
+        require(answeredInRound >= roundId, "VoinPresale: incomplete oracle round");
 
         uint8 feedDecimals = IPriceFeed(feed.feed).decimals();
         require(feedDecimals <= 18, "VoinPresale: unsupported feed decimals");
