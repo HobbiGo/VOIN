@@ -160,5 +160,5 @@ class VOINSecurityGateway:
             "rate_limiting": True,
             "host": self.http_server.host,
             "port": self.http_server.port,
-            "status": "READY_FOR_TESTING"
+            "status": get_network_context()["status"]
         }
