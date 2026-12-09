@@ -14,7 +14,10 @@ from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from security.signatures import VOINSignatureEngine
 
-from presale_contract import BATCH_PRICES_USD, BATCH_VOIN_ALLOCATION, TOTAL_BATCHES
+from presale_contract import (
+    BATCH_PRICES_USD, BATCH_VOIN_ALLOCATION, TOTAL_BATCHES,
+    BlockchainTransactionVerifier, TOKENS_PURCHASED_TOPIC0,
+)
 from security.pqc_signer import generate_keypair, sign as pqc_sign
 from voin import (
     REQUIRED_TX_FIELDS,
@@ -516,6 +519,90 @@ def customer_center_me():
 
 
 # ---------- PRESALE API ----------
+@app.route("/api/investor/verify-testnet-transaction", methods=["POST"])
+def verify_testnet_investor_transaction():
+    if not _customer_origin_allowed():
+        return jsonify({"ok": False, "error": "Request origin rejected"}), 403
+    body = request.get_json(silent=True) or {}
+    tx_hash = body.get("tx_hash")
+    if not isinstance(tx_hash, str) or len(tx_hash) != 66:
+        return jsonify({"ok": False, "error": "A valid Testnet transaction hash is required"}), 400
+
+    try:
+        with _customer_db() as connection:
+            resolved = _resolve_customer_account(
+                connection, request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
+            )
+            if not resolved:
+                return _customer_cookie_response({"ok": False, "error": "Authentication required"}, 401)
+            wallet = (resolved[0].get("wallet_address") or "").lower()
+            if not wallet:
+                return jsonify({"ok": False, "error": "Authenticated wallet identity is missing"}), 403
+
+            verifier = BlockchainTransactionVerifier(
+                rpc_url=rpc_url,
+                presale_contract_address=presale_contract_addr,
+                expected_chain_id=expected_chain_id,
+            )
+            verification = verifier.verify_presale_transaction(
+                tx_hash=tx_hash,
+                expected_buyer=wallet,
+            )
+            if not verification.valid:
+                return jsonify({
+                    "ok": False,
+                    "verified": False,
+                    "reason": verification.reason,
+                }), 422
+
+            if (
+                verification.chain_id != TESTNET_CHAIN_ID
+                or verification.log_index is None
+                or not verification.presale_contract_address
+                or not verification.event_topic0
+                or not verification.payment_token
+                or verification.timestamp is None
+            ):
+                return jsonify({"ok": False, "error": "Verified event is missing required ledger fields"}), 422
+
+            connection.execute(
+                """
+                INSERT INTO customer_center.investor_ledger (
+                    chain_id, tx_hash, log_index, wallet_address,
+                    presale_contract_address, payment_token_address,
+                    amount_paid_raw, usd_value_wei, voin_amount_wei,
+                    batch_id, block_number, block_timestamp, event_topic0
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    verification.chain_id, verification.tx_hash, verification.log_index,
+                    wallet, verification.presale_contract_address, verification.payment_token,
+                    str(verification.amount_paid_raw), str(verification.usd_value_wei),
+                    str(verification.voin_amount_wei), verification.batch_id,
+                    verification.block_number,
+                    datetime.fromtimestamp(verification.timestamp, timezone.utc),
+                    verification.event_topic0,
+                ),
+            )
+
+        return jsonify({
+            "ok": True,
+            "verified": True,
+            "recorded": True,
+            "source": "verified_testnet_ledger",
+            "chain_id": TESTNET_CHAIN_ID,
+            "tx_hash": verification.tx_hash,
+            "batch": verification.batch_id,
+            "block_number": verification.block_number,
+        }), 201
+    except Exception as exc:
+        # Do not disclose SQL/RPC internals. Duplicate (chain, tx, log) is rejected.
+        if type(exc).__name__ == "UniqueViolation":
+            return jsonify({"ok": False, "error": "This Testnet event is already recorded"}), 409
+        app.logger.warning("Testnet transaction verification unavailable: %s", type(exc).__name__)
+        return jsonify({"ok": False, "error": "Testnet verification or ledger recording is temporarily unavailable"}), 503
+
+
 @app.route("/api/investor/history", methods=["GET"])
 def investor_history():
     raw_token = request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
