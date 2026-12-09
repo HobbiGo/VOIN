@@ -37,6 +37,29 @@ function resolveRpcUrl(env, chainId) {
     : "https://bsc-dataseed.binance.org/";
 }
 
+async function rpcMatchesChain(rpcUrl, expectedChainId) {
+  try {
+    const response = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "eth_chainId",
+        params: [],
+        id: 1,
+      }),
+    });
+    if (!response.ok) return false;
+    const payload = await response.json();
+    if (payload?.error || !/^0x[0-9a-f]+$/i.test(String(payload?.result || ""))) {
+      return false;
+    }
+    return Number.parseInt(payload.result, 16) === expectedChainId;
+  } catch {
+    return false;
+  }
+}
+
 function resolveContractAddress(env) {
   const candidate = String(env?.VOIN_CONTRACT_ADDRESS || "").trim();
   return /^0x[0-9a-fA-F]{40}$/.test(candidate) ? candidate : null;
@@ -65,7 +88,7 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
   });
 }
 
-function handleApi(request, env, url) {
+async function handleApi(request, env, url) {
   const path = url.pathname;
   const chainId = resolveChainId(env);
   const contractAddress = resolveContractAddress(env);
@@ -76,6 +99,12 @@ function handleApi(request, env, url) {
     }, 503);
   }
   const networkName = getNetworkLabel(chainId);
+  if (!(await rpcMatchesChain(resolveRpcUrl(env, chainId), chainId))) {
+    return jsonResponse({
+      ok: false,
+      error: "Configured RPC endpoint does not report the selected VOIN network Chain ID.",
+    }, 503);
+  }
 
   if (path === "/api/health") {
     return jsonResponse({
@@ -402,6 +431,12 @@ export default {
     if (chainId === null || contractAddress === null || rpcUrl === null) {
       return new Response(
         "Configuration error: set VOIN_NETWORK explicitly (BSC_TESTNET or BSC_MAINNET), a matching VOIN_CHAIN_ID, and a valid VOIN_CONTRACT_ADDRESS.",
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (!(await rpcMatchesChain(rpcUrl, chainId))) {
+      return new Response(
+        "Configuration error: RPC endpoint Chain ID does not match the explicitly selected VOIN_NETWORK.",
         { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
