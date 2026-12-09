@@ -4,10 +4,17 @@ VOIN adalah jaringan Layer 1 yang dibangun dengan Python, berfokus pada keamanan
 
 ## 🪙 Tokenomics (Total Supply: 260.000.000 VOIN)
 
-*   **Public Presale (60%):** 156.000.000 VOIN
-*   **Tim & Developer (20%):** 52.000.000 VOIN
-*   **Marketing & Ekosistem (10%):** 26.000.000 VOIN
-*   **Likuiditas (10%):** 26.000.000 VOIN
+Alokasi resmi VOIN mengikuti pembagian yang ditampilkan pada bagian **Tokenomics** di website:
+
+| Alokasi | Persentase | Jumlah VOIN |
+|---|---:|---:|
+| Public Presale | 60% | 156.000.000 |
+| Liquidity | 15% | 39.000.000 |
+| Ecosystem & Rewards | 15% | 39.000.000 |
+| Team & Development | 10% | 26.000.000 |
+| **Total** | **100%** | **260.000.000** |
+
+Public Presale terdiri dari **10 batch**, masing-masing dengan alokasi **15.600.000 VOIN**. Rincian vesting atau jadwal pelepasan untuk kategori selain presale tidak dinyatakan di sini dan tidak boleh diasumsikan dari persentase alokasi.
 
 ## 🗓️ Jadwal Presale (Desember 2026 - Desember 2028)
 
