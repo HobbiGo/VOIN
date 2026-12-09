@@ -50,7 +50,7 @@ describe("VOIN security suite", function () {
   });
 
   async function startSale() {
-    await time.increaseTo(PRESALE_START + 30);
+    await time.increase(60);
   }
 
   it("mints the fixed 260m supply once and exposes no mint privilege", async function () {
@@ -126,7 +126,7 @@ describe("VOIN security suite", function () {
 
   it("does not permit an administrator to skip presale batches", async function () {
     expect(await presale.currentBatch()).to.equal(1n);
-    expect(await presale.batches(2)).to.have.property("active", false);
+    expect((await presale.batches(2))[3]).to.equal(false);
     expect(presale.interface.fragments.some((f) => f.type === "function" && f.name === "setBatchActive")).to.equal(false);
   });
 
