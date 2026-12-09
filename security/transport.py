@@ -12,6 +12,9 @@ Security scope:
   public-network exposure, or production P2P discovery.
 """
 
+from security.network_context import get_network_context
+
+
 import ipaddress
 import json
 import re
@@ -21,9 +24,6 @@ import threading
 
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
-DEFAULT_CHAIN_ID = 56
-
-
 class VOINTransportEngine:
 
     VERSION = "1.0.0"
@@ -356,7 +356,7 @@ class VOINTransportEngine:
         return {
             "engine": "VOIN Network Transport Engine",
             "version": self.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "transport": "TCP",
             "message_framing": "NEWLINE_DELIMITED_JSON",
             "message_size_limit": self.MAX_MESSAGE_SIZE,
@@ -368,6 +368,6 @@ class VOINTransportEngine:
             "status": (
                 "RUNNING"
                 if running
-                else "LOOPBACK_MAINNET_READY"
+                else "LOOPBACK_READY"
             )
         }
