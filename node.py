@@ -516,21 +516,86 @@ def customer_center_me():
 
 
 # ---------- PRESALE API ----------
+@app.route("/api/investor/history", methods=["GET"])
+def investor_history():
+    raw_token = request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
+    try:
+        with _customer_db() as connection:
+            resolved = _resolve_customer_account(connection, raw_token)
+            if not resolved:
+                return _customer_cookie_response({"ok": False, "error": "Authentication required"}, 401, clear=bool(raw_token))
+            wallet = (resolved[0].get("wallet_address") or "").lower()
+            rows = connection.execute(
+                """
+                SELECT tx_hash, batch_id, payment_token_address,
+                       amount_paid_raw::text, usd_value_wei::text,
+                       voin_amount_wei::text, block_number, block_timestamp,
+                       log_index, chain_id
+                FROM customer_center.investor_ledger
+                WHERE wallet_address = %s
+                ORDER BY block_number DESC, log_index DESC
+                LIMIT 500
+                """,
+                (wallet,),
+            ).fetchall()
+        entries = [{
+            "tx_hash": row[0], "batch": row[1], "payment_token": row[2],
+            "amount_paid_raw": row[3], "usd_value_wei": row[4],
+            "voin_amount_wei": row[5], "block_number": row[6],
+            "timestamp": row[7].isoformat() if row[7] else None,
+            "log_index": row[8], "chain_id": row[9], "status": "Verified on BSC Testnet",
+        } for row in rows]
+        return _customer_cookie_response({"ok": True, "source": "verified_testnet_ledger", "wallet_address": wallet, "entries": entries})
+    except Exception:
+        app.logger.exception("Investor ledger history lookup failed")
+        return jsonify({"ok": False, "error": "Investor history is temporarily unavailable"}), 503
+
+
 @app.route("/api/presale-stats", methods=["GET"])
 def get_stats():
-    # In-memory legacy counters are not authoritative investor or chain data.
-    return jsonify({
-        "status": "unverified",
-        "source": "no_authoritative_testnet_ledger_configured",
-        "total_supply": TOTAL_SUPPLY_VOIN,
-        "presale_allocation": PRESALE_ALLOCATION_VOIN,
-        "tokens_sold": None,
-        "tokens_remaining": None,
-        "current_batch": None,
-        "batch_details": {},
-        "batch_prices_usd": dict(BATCH_PRICES_USD),
-    })
-
+    try:
+        with _customer_db() as connection:
+            rows = connection.execute(
+                """
+                SELECT batch_id, COALESCE(SUM(voin_amount_wei), 0)::text
+                FROM customer_center.investor_ledger
+                WHERE chain_id = %s
+                GROUP BY batch_id
+                """,
+                (TESTNET_CHAIN_ID,),
+            ).fetchall()
+        batch_details = {str(i): 0.0 for i in range(1, TOTAL_BATCHES + 1)}
+        for batch_id, total_wei in rows:
+            if 1 <= int(batch_id) <= TOTAL_BATCHES:
+                batch_details[str(batch_id)] = int(total_wei) / 1e18
+        sold = sum(batch_details.values())
+        current_batch = next((i for i in range(1, TOTAL_BATCHES + 1) if batch_details[str(i)] < BATCH_VOIN_ALLOCATION), TOTAL_BATCHES)
+        return jsonify({
+            "status": "verified_testnet_ledger",
+            "source": "customer_center.investor_ledger",
+            "chain_id": TESTNET_CHAIN_ID,
+            "total_supply": TOTAL_SUPPLY_VOIN,
+            "presale_allocation": PRESALE_ALLOCATION_VOIN,
+            "tokens_sold": sold,
+            "tokens_remaining": max(0, PRESALE_ALLOCATION_VOIN - sold),
+            "current_batch": current_batch,
+            "batch_details": batch_details,
+            "batch_prices_usd": dict(BATCH_PRICES_USD),
+        })
+    except Exception as exc:
+        app.logger.warning("Testnet ledger stats unavailable: %s", type(exc).__name__)
+        return jsonify({
+            "status": "unverified",
+            "source": "no_authoritative_testnet_ledger_configured",
+            "chain_id": TESTNET_CHAIN_ID,
+            "total_supply": TOTAL_SUPPLY_VOIN,
+            "presale_allocation": PRESALE_ALLOCATION_VOIN,
+            "tokens_sold": None,
+            "tokens_remaining": None,
+            "current_batch": None,
+            "batch_details": {},
+            "batch_prices_usd": dict(BATCH_PRICES_USD),
+        }), 503
 
 @app.route("/api/buy", methods=["POST"])
 def buy_presale():
