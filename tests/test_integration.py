@@ -13,6 +13,15 @@ Tests:
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
+import pytest
+
 from security.api import VOINSecurityAPIEngine
 from security.api_integration import VOINSecurityAPIIntegration
 
@@ -151,7 +160,7 @@ def test_engine_info(integration):
     assert info["challenge_id_verification"] is True
     assert info["persistent_nonce_compatibility"] is True
     assert info["security_integration"] is True
-    assert info["status"] == "READY_FOR_TESTING"
+    assert info["status"] == "NETWORK_SELECTED"
 
 
 def test_invalid_api_engine(security_integration):
