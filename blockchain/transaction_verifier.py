@@ -9,6 +9,10 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Set
 
 
+# Deliberately empty; callers must provide explicit network-specific values.
+DEFAULT_TREASURY_ADDRESS = ""
+DEFAULT_RPC_URL = ""
+
 PRESALE_START_TIMESTAMP = 1796083200
 PRESALE_END_TIMESTAMP = 1861919999
 MIN_PURCHASE_USD_WEI = 25 * (10 ** 18)
