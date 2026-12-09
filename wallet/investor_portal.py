@@ -77,15 +77,15 @@ class InvestorWalletPortal:
         timestamp = int(time.time() if now is None else now)
         nonce = secrets.token_hex(24)
         message = (
-            f"{self.domain} wants you to sign in with your BSC wallet:\\n"
-            f"{checksum}\\n\\n"
+            f"{self.domain} wants you to sign in with your BSC wallet:\n"
+            f"{checksum}\n\n"
             "Sign this message to authenticate with the VOIN Investor Dashboard. "
-            "This request will not trigger a blockchain transaction.\\n\\n"
-            f"URI: https://{self.domain}\\n"
-            "Version: 1\\n"
-            f"Chain ID: {self.chain_id}\\n"
-            f"Nonce: {nonce}\\n"
-            f"Issued At: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(timestamp))}\\n"
+            "This request will not trigger a blockchain transaction.\n\n"
+            f"URI: https://{self.domain}\n"
+            "Version: 1\n"
+            f"Chain ID: {self.chain_id}\n"
+            f"Nonce: {nonce}\n"
+            f"Issued At: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(timestamp))}\n"
             f"Expiration Time: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(timestamp + self.CHALLENGE_TTL_SECONDS))}"
         )
         with self._lock:
