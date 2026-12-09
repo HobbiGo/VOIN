@@ -17,6 +17,15 @@ Tests:
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def select_bsc_testnet(monkeypatch):
+    monkeypatch.setenv("VOIN_NETWORK", "BSC_TESTNET")
+    monkeypatch.setenv("EXPECTED_CHAIN_ID", "97")
+
+
+import pytest
+
 from security.storage import VOINStorageEngine
 from security.dashboard import VOINSecurityDashboard
 
@@ -43,7 +52,7 @@ class FakeAlertEngine:
         return {
             "engine": "VOIN Security Alert Engine",
             "version": "1.0.0",
-            "status": "READY_FOR_TESTING",
+            "status": "NETWORK_SELECTED",
         }
 
 
@@ -62,7 +71,7 @@ class FakeMonitorEngine:
         return {
             "engine": "VOIN Security Monitor Engine",
             "version": "1.1.0",
-            "status": "READY_FOR_TESTING",
+            "status": "NETWORK_SELECTED",
         }
 
 
@@ -79,7 +88,7 @@ class FakeRateLimitEngine:
         return {
             "engine": "VOIN Rate Limit Engine",
             "version": "1.0.0",
-            "status": "READY_FOR_TESTING",
+            "status": "NETWORK_SELECTED",
         }
 
 
@@ -89,7 +98,7 @@ class FakeAuditEngine:
         return {
             "engine": "VOIN Audit Engine",
             "version": "1.1.0",
-            "status": "READY_FOR_TESTING",
+            "status": "NETWORK_SELECTED",
         }
 
 
@@ -159,7 +168,7 @@ def test_dashboard_engine_info(dashboard):
 
     assert info["security_monitoring"] is True
 
-    assert info["status"] == "READY_FOR_TESTING"
+    assert info["status"] == "NETWORK_SELECTED"
 
 
 def test_event_statistics(dashboard, security_events):
@@ -275,7 +284,7 @@ def test_dashboard_summary(dashboard, security_events):
 
     assert result["version"] == "1.1.0"
 
-    assert result["status"] == "READY_FOR_TESTING"
+    assert result["status"] == "NETWORK_SELECTED"
 
     assert "generated_at" in result
 
