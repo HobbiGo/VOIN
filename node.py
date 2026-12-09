@@ -1,14 +1,18 @@
+import hashlib
 import hmac
 import json
 import os
+import secrets
 import sys
 import threading
+from datetime import datetime, timedelta, timezone
 
 import requests
 from eth_account import Account
 from eth_account.messages import encode_defunct
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
+from security.signatures import VOINSignatureEngine
 
 from presale_contract import BATCH_PRICES_USD, BATCH_VOIN_ALLOCATION, TOTAL_BATCHES
 from security.pqc_signer import generate_keypair, sign as pqc_sign
@@ -206,6 +210,295 @@ def serve_static(filename):
     if not full_path.startswith(BASE_DIR + os.sep) or not os.path.isfile(full_path):
         return jsonify({"error": "not found"}), 404
     return send_from_directory(BASE_DIR, filename)
+
+
+
+
+# ---------- CUSTOMER WALLET AUTHENTICATION ----------
+CUSTOMER_DATABASE_URL = (os.getenv("VOIN_CUSTOMER_DATABASE_URL") or "").strip()
+CUSTOMER_SESSION_COOKIE = "voin_customer_session"
+CUSTOMER_SESSION_DAYS = 7
+CUSTOMER_SESSION_SECURE = (os.getenv("CUSTOMER_SESSION_COOKIE_SECURE") or "true").lower() == "true"
+
+
+def _customer_db():
+    """Open the dedicated server-only Neon connection; never expose it to browsers."""
+    if not CUSTOMER_DATABASE_URL:
+        raise RuntimeError("Customer Center database connection is not configured")
+    import psycopg
+    return psycopg.connect(CUSTOMER_DATABASE_URL)
+
+
+def _customer_origin_allowed():
+    origin = (request.headers.get("Origin") or "").strip()
+    if not origin:
+        return False
+    from urllib.parse import urlsplit
+    parsed = urlsplit(origin)
+    if not parsed.scheme or not parsed.netloc:
+        return False
+    expected_scheme = "https" if CUSTOMER_SESSION_SECURE else request.scheme
+    if parsed.scheme.lower() != expected_scheme.lower():
+        return False
+    configured = {
+        item.strip().rstrip("/")
+        for item in (os.getenv("CUSTOMER_AUTH_ALLOWED_ORIGINS") or "").split(",")
+        if item.strip()
+    }
+    if origin.rstrip("/") in configured:
+        return True
+    return parsed.netloc.lower() == request.host.lower()
+
+
+def _customer_cookie_response(payload, status=200, clear=False):
+    response = jsonify(payload)
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    if clear:
+        response.delete_cookie(
+            CUSTOMER_SESSION_COOKIE,
+            path="/",
+            secure=CUSTOMER_SESSION_SECURE,
+            httponly=True,
+            samesite="Lax",
+        )
+    return response
+
+
+def _customer_account_payload(row):
+    return {
+        "id": str(row[0]),
+        "auth_provider": row[1],
+        "wallet_address": row[2],
+        "email": row[3] or "",
+        "display_name": row[4] or "",
+        "status": row[5],
+        "created_at": row[6].isoformat() if row[6] else None,
+    }
+
+
+def _resolve_customer_account(connection, raw_token):
+    if not raw_token or len(raw_token) > 256:
+        return None
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    cursor = connection.execute(
+        "SELECT customer_center.resolve_customer_session(%s)",
+        (token_hash,),
+    )
+    result = cursor.fetchone()
+    account_id = result[0] if result else None
+    if not account_id:
+        return None
+    connection.execute(
+        "SELECT set_config('app.customer_account_id', %s, true)",
+        (str(account_id),),
+    )
+    row = connection.execute(
+        """
+        SELECT id, auth_provider, auth_subject, email, display_name, status, created_at
+        FROM customer_center.customer_accounts
+        WHERE id = %s
+        """,
+        (account_id,),
+    ).fetchone()
+    if not row or row[5] != "ACTIVE":
+        return None
+    return _customer_account_payload(row), token_hash
+
+
+@app.route("/api/customer-auth/challenge", methods=["POST"])
+def customer_auth_challenge():
+    if not _customer_origin_allowed():
+        return jsonify({"ok": False, "error": "Request origin rejected"}), 403
+    body = request.get_json(silent=True) or {}
+    wallet = body.get("wallet_address")
+    if not VOINSignatureEngine.validate_address(wallet):
+        return jsonify({"ok": False, "error": "Valid EVM wallet address required"}), 400
+
+    wallet = wallet.strip().lower()
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(minutes=5)
+    challenge_id = secrets.token_hex(32)
+    nonce = secrets.token_hex(32)
+    domain = request.host
+    uri = request.host_url.rstrip("/")
+    message = (
+        "VOIN CUSTOMER CENTER SIGN-IN\n"
+        f"Domain: {domain}\n"
+        f"Address: {wallet}\n"
+        "Statement: Sign in to VOIN Customer Center. This message does not authorize a transaction, token approval, or transfer.\n"
+        f"URI: {uri}\n"
+        "Version: 1\n"
+        "Chain ID: 56\n"
+        f"Nonce: {nonce}\n"
+        f"Issued At: {now.isoformat()}\n"
+        f"Expiration Time: {expires.isoformat()}\n"
+        f"Challenge ID: {challenge_id}"
+    )
+    try:
+        with _customer_db() as connection:
+            connection.execute(
+                """
+                SELECT customer_center.create_wallet_auth_challenge(%s, %s, %s, %s, %s)
+                """,
+                (challenge_id, wallet, nonce, message, expires),
+            )
+        return jsonify({
+            "ok": True,
+            "challenge_id": challenge_id,
+            "message": message,
+            "expires_at": expires.isoformat(),
+        })
+    except Exception as exc:
+        app.logger.warning("Customer challenge creation rejected: %s", type(exc).__name__)
+        if "AUTH_RATE_LIMITED" in str(exc):
+            return jsonify({"ok": False, "error": "Too many login requests. Please wait and try again."}), 429
+        return jsonify({"ok": False, "error": "Customer authentication is temporarily unavailable"}), 503
+
+
+@app.route("/api/customer-auth/verify", methods=["POST"])
+def customer_auth_verify():
+    if not _customer_origin_allowed():
+        return jsonify({"ok": False, "error": "Request origin rejected"}), 403
+    body = request.get_json(silent=True) or {}
+    wallet = body.get("wallet_address")
+    challenge_id = body.get("challenge_id")
+    signature = body.get("signature")
+    if (
+        not VOINSignatureEngine.validate_address(wallet)
+        or not isinstance(challenge_id, str)
+        or not 32 <= len(challenge_id) <= 128
+        or not isinstance(signature, str)
+        or len(signature) > 256
+    ):
+        return jsonify({"ok": False, "error": "Invalid authentication request"}), 400
+
+    wallet = wallet.strip().lower()
+    try:
+        with _customer_db() as connection:
+            allowed = connection.execute(
+                "SELECT customer_center.consume_wallet_auth_attempt(%s, %s)",
+                (challenge_id, wallet),
+            ).fetchone()[0]
+            if not allowed:
+                return jsonify({"ok": False, "error": "Challenge expired, used, or rate limit reached"}), 401
+
+            challenge = connection.execute(
+                "SELECT message, nonce, expires_at, consumed FROM customer_center.get_wallet_auth_challenge(%s, %s)",
+                (challenge_id, wallet),
+            ).fetchone()
+            if not challenge or challenge[3] or challenge[2] <= datetime.now(timezone.utc):
+                return jsonify({"ok": False, "error": "Challenge expired or invalid"}), 401
+
+            verified = VOINSignatureEngine.verify_signature(
+                message=challenge[0],
+                signature=signature,
+                expected_address=wallet,
+            )
+            if not verified["success"]:
+                return jsonify({"ok": False, "error": "Wallet signature could not be verified"}), 401
+
+            consumed = connection.execute(
+                "SELECT customer_center.consume_wallet_auth_challenge(%s, %s, %s)",
+                (challenge_id, wallet, challenge[1]),
+            ).fetchone()[0]
+            if not consumed:
+                return jsonify({"ok": False, "error": "Challenge has already been used"}), 401
+
+            account = connection.execute(
+                "SELECT id, status, display_name FROM customer_center.get_or_create_wallet_account(%s)",
+                (wallet,),
+            ).fetchone()
+            if not account or account[1] != "ACTIVE":
+                return jsonify({"ok": False, "error": "Customer account is not active"}), 403
+
+            raw_token = secrets.token_urlsafe(48)
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            session_expires = datetime.now(timezone.utc) + timedelta(days=CUSTOMER_SESSION_DAYS)
+            connection.execute(
+                "SELECT customer_center.create_customer_session(%s, %s, %s)",
+                (token_hash, account[0], session_expires),
+            )
+            connection.execute(
+                "SELECT set_config('app.customer_account_id', %s, true)",
+                (str(account[0]),),
+            )
+            profile = connection.execute(
+                """
+                SELECT id, auth_provider, auth_subject, email, display_name, status, created_at
+                FROM customer_center.customer_accounts WHERE id = %s
+                """,
+                (account[0],),
+            ).fetchone()
+
+        response = jsonify({"ok": True, "authenticated": True, "account": _customer_account_payload(profile)})
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        response.set_cookie(
+            CUSTOMER_SESSION_COOKIE,
+            raw_token,
+            max_age=CUSTOMER_SESSION_DAYS * 24 * 60 * 60,
+            httponly=True,
+            secure=CUSTOMER_SESSION_SECURE,
+            samesite="Lax",
+            path="/",
+        )
+        return response
+    except Exception:
+        app.logger.exception("Customer wallet authentication failed")
+        return jsonify({"ok": False, "error": "Wallet authentication could not be completed"}), 503
+
+
+@app.route("/api/customer-auth/session", methods=["GET"])
+def customer_auth_session():
+    raw_token = request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
+    try:
+        with _customer_db() as connection:
+            resolved = _resolve_customer_account(connection, raw_token)
+        if not resolved:
+            return _customer_cookie_response({"ok": True, "authenticated": False}, clear=bool(raw_token))
+        response = jsonify({"ok": True, "authenticated": True, "account": resolved[0]})
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    except Exception:
+        app.logger.exception("Customer session lookup failed")
+        return jsonify({"ok": False, "error": "Customer session is temporarily unavailable"}), 503
+
+
+@app.route("/api/customer-auth/logout", methods=["POST"])
+def customer_auth_logout():
+    if not _customer_origin_allowed():
+        return jsonify({"ok": False, "error": "Request origin rejected"}), 403
+    raw_token = request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
+    try:
+        if raw_token and len(raw_token) <= 256:
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            with _customer_db() as connection:
+                connection.execute(
+                    "SELECT customer_center.revoke_customer_session(%s)",
+                    (token_hash,),
+                )
+        return _customer_cookie_response({"ok": True, "authenticated": False}, clear=True)
+    except Exception:
+        app.logger.exception("Customer logout failed")
+        return jsonify({"ok": False, "error": "Logout could not be completed"}), 503
+
+
+@app.route("/api/customer-center/me", methods=["GET"])
+def customer_center_me():
+    raw_token = request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
+    try:
+        with _customer_db() as connection:
+            resolved = _resolve_customer_account(connection, raw_token)
+        if not resolved:
+            return _customer_cookie_response({"ok": False, "error": "Authentication required"}, 401, clear=bool(raw_token))
+        response = jsonify({"ok": True, "account": resolved[0]})
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    except Exception:
+        app.logger.exception("Customer profile lookup failed")
+        return jsonify({"ok": False, "error": "Customer profile is temporarily unavailable"}), 503
 
 
 # ---------- PRESALE API ----------
