@@ -26,7 +26,7 @@ async function main() {
   }
 
   const vestingStartInput = process.env.VESTING_START_TIMESTAMP;
-  if (!vestingStartInput || !/^\\d+$/.test(vestingStartInput)) {
+  if (!vestingStartInput || !/^\d+$/.test(vestingStartInput)) {
     throw new Error("VESTING_START_TIMESTAMP wajib diisi dengan Unix timestamp awal distribusi resmi. Tidak memakai tanggal mulai Presale.");
   }
   const vestingStart = Number(vestingStartInput);
