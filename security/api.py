@@ -355,5 +355,5 @@ class VOINSecurityAPIEngine:
             "constant_time_comparison": True,
             "strict_validation": True,
             "read_only": True,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
