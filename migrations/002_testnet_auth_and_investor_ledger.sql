@@ -184,6 +184,8 @@ REVOKE ALL ON FUNCTION customer_center.revoke_customer_session(TEXT) FROM PUBLIC
 -- required by node.py. Run as the dedicated Testnet application role.
 GRANT USAGE ON SCHEMA customer_center TO CURRENT_USER;
 GRANT SELECT ON customer_center.customer_accounts, customer_center.investor_ledger TO CURRENT_USER;
+GRANT INSERT ON customer_center.investor_ledger TO CURRENT_USER;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA customer_center TO CURRENT_USER;
 GRANT EXECUTE ON FUNCTION customer_center.create_wallet_auth_challenge(TEXT,TEXT,TEXT,TEXT,TIMESTAMPTZ) TO CURRENT_USER;
 GRANT EXECUTE ON FUNCTION customer_center.consume_wallet_auth_attempt(TEXT,TEXT) TO CURRENT_USER;
 GRANT EXECUTE ON FUNCTION customer_center.get_wallet_auth_challenge(TEXT,TEXT) TO CURRENT_USER;
