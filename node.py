@@ -108,6 +108,11 @@ verifier = BlockchainTransactionVerifier(
     treasury_address=treasury_addr,
     expected_chain_id=MAINNET_CHAIN_ID,
     tokens_purchased_topic0=(os.getenv("VOIN_TOKENS_PURCHASED_TOPIC0") or "").strip(),
+    allowed_payment_tokens={
+        token.strip().lower()
+        for token in (os.getenv("VOIN_ALLOWED_PAYMENT_TOKENS") or "").split(",")
+        if token.strip()
+    },
     is_tx_hash_used=is_presale_tx_used,
     get_batch_spent_usd_wei=get_batch_spent_usd_wei,
 )
