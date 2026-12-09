@@ -97,7 +97,7 @@
                     <span id="headerWalletDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
                     <span id="headerWalletLabel">Connect Wallet</span>
                 </button>
-                <button type="button" onclick="disconnectWallet()" id="headerDisconnectBtn" class="hidden px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-rose-500/50 bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 transition cursor-pointer">
+                <button type="button" onclick="signOutInvestor()" id="headerDisconnectBtn" class="hidden px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-rose-500/50 bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 transition cursor-pointer">
                     Disconnect
                 </button>
             </div>
@@ -163,7 +163,7 @@
                             <button type="button" onclick="showFinalResultSummary()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-emerald-400/50 bg-emerald-950/45 hover:border-emerald-300 text-emerald-200 transition cursor-pointer">
                                 Final Result Summary
                             </button>
-                            <button type="button" onclick="disconnectWallet()" id="bannerDisconnectBtn" class="hidden px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-rose-500/50 bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 transition cursor-pointer">
+                            <button type="button" onclick="signOutInvestor()" id="bannerDisconnectBtn" class="hidden px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-rose-500/50 bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 transition cursor-pointer">
                                 Disconnect
                             </button>
                         </div>
@@ -510,6 +510,29 @@
             await disconnectWallet();
         }
 
+        async function signOutAllDevices() {
+            const choice = await Swal.fire({
+                ...swalTheme,
+                title: "Sign out all devices?",
+                text: "This ends every active VOIN dashboard session for this wallet. Your wallet app itself remains connected.",
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonText: "Sign Out All",
+                cancelButtonText: "Cancel"
+            });
+            if (!choice.isConfirmed) return;
+            try {
+                await apiRequest("/api/wallet/logout-all", { method: "POST" });
+                investorSession = { authenticated: false, wallet: "", purchases: [], summary: null };
+                investorEntries = [];
+                connectedWalletProvider = null;
+                renderInvestorDashboard();
+                await Swal.fire({ ...swalTheme, title: "All Sessions Ended", text: "All VOIN dashboard sessions for this wallet have been revoked.", icon: "success" });
+            } catch (err) {
+                await Swal.fire({ ...swalTheme, title: "Could Not Sign Out All Devices", text: err.message, icon: "error" });
+            }
+        }
+
         function saveInvestorProfile() {
             const val = document.getElementById("investorDisplayNameInput").value.trim();
             if (val) {
@@ -522,8 +545,12 @@
         }
 
         function clearInvestorHistory() {
-            localStorage.removeItem(STORAGE_HISTORY_KEY);
-            renderInvestorDashboard();
+            Swal.fire({
+                ...swalTheme,
+                title: "Verified History Is Protected",
+                text: "Blockchain-verified purchase records cannot be deleted from the investor dashboard.",
+                icon: "info"
+            });
         }
 
         function showFinalResultSummary() {
