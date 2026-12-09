@@ -64,6 +64,7 @@ contract VoinVesting {
 
     constructor(address tokenAddress) {
         require(tokenAddress != address(0), "VoinVesting: zero token");
+        require(tokenAddress.code.length > 0, "VoinVesting: token is not contract");
         token = IVoinToken(tokenAddress);
         owner = msg.sender;
         emit OwnershipTransferred(address(0), msg.sender);
