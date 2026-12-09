@@ -137,46 +137,6 @@
             <!-- CONTENT -->
             <div class="lg:col-span-9 space-y-6">
 
-                <!-- COMPANY / INVESTOR WALLET LINKAGE -->
-                <section class="glass-panel rounded-3xl p-5 sm:p-6">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-                        <div>
-                            <p class="text-[10px] uppercase tracking-[0.22em] text-purple-300 font-bold">VOIN WALLET CONNECTION</p>
-                            <h2 class="font-display text-lg sm:text-xl font-extrabold text-white mt-1">Company &amp; Investor Wallets</h2>
-                            <p class="text-xs text-slate-400 mt-1">Separate wallet identities. The company receiving address is read-only; investors connect their own wallet below.</p>
-                        </div>
-                        <span class="text-[10px] px-3 py-1.5 rounded-full border border-cyan-400/30 bg-cyan-950/30 text-cyan-200">BSC • Chain ID 56</span>
-                    </div>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div class="glass-tile rounded-2xl p-4 border border-purple-400/30 min-w-0">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-2">
-                                    <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
-                                    <h3 class="text-sm font-bold text-white">VOIN Company / Founder Wallet</h3>
-                                </div>
-                                <span id="companyWalletStatus" class="text-[10px] rounded-full px-2 py-1 bg-amber-500/15 border border-amber-400/30 text-amber-200">Loading</span>
-                            </div>
-                            <p class="text-[11px] text-slate-400 mt-2">Official presale receiving address • configured by server</p>
-                            <p id="companyWalletAddress" class="font-mono text-xs sm:text-sm text-purple-200 break-all rounded-xl bg-[#070b1f]/80 border border-purple-400/20 p-3 mt-3">Loading company wallet…</p>
-                            <p class="text-[11px] text-slate-400 mt-2">Read-only. This dashboard never requests the company wallet's private key or connection approval.</p>
-                        </div>
-                        <div class="glass-tile rounded-2xl p-4 border border-cyan-400/30 min-w-0">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-2">
-                                    <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
-                                    <h3 class="text-sm font-bold text-white">Investor / Customer Wallet</h3>
-                                </div>
-                                <span id="investorWalletLinkStatus" class="text-[10px] rounded-full px-2 py-1 bg-amber-500/15 border border-amber-400/30 text-amber-200">Not connected</span>
-                            </div>
-                            <p class="text-[11px] text-slate-400 mt-2">Connect the wallet you personally control</p>
-                            <p id="investorWalletLinkAddress" class="font-mono text-xs sm:text-sm text-cyan-200 break-all rounded-xl bg-[#070b1f]/80 border border-cyan-400/20 p-3 mt-3">No investor wallet connected</p>
-                            <button type="button" onclick="openWalletModal()" class="w-full btn-primary-voin py-2.5 rounded-xl text-xs font-bold text-white mt-3">Connect Investor Wallet</button>
-                            <p class="text-[11px] text-slate-400 mt-2">Connection requires approval from your wallet provider. No manual address entry.</p>
-                        </div>
-                    </div>
-                    <p class="text-[11px] text-slate-500 mt-3">The two addresses are displayed separately for identification. This screen does not transfer funds or link private keys.</p>
-                </section>
-
                 <!-- Investor Account Banner -->
                 <section class="glass-panel rounded-3xl p-6">
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -681,27 +641,6 @@
             renderLiveRankAndFeed(history);
         }
 
-        async function refreshCompanyWallet() {
-            const addressEl = document.getElementById("companyWalletAddress");
-            const statusEl = document.getElementById("companyWalletStatus");
-            try {
-                const response = await fetch(`${API_URL}/api/public-config`, {
-                    method: "GET",
-                    headers: { "Accept": "application/json" }
-                });
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const config = await response.json();
-                if (!isValidEvmWallet(config.treasury_address)) throw new Error("Company wallet is not configured on server.");
-                addressEl.innerText = config.treasury_address;
-                statusEl.innerText = "Server configured";
-                statusEl.className = "text-[10px] rounded-full px-2 py-1 bg-emerald-500/15 border border-emerald-400/30 text-emerald-200";
-            } catch (error) {
-                addressEl.innerText = "Company wallet address unavailable";
-                statusEl.innerText = "Unavailable";
-                statusEl.className = "text-[10px] rounded-full px-2 py-1 bg-rose-500/15 border border-rose-400/30 text-rose-200";
-            }
-        }
-
         async function refreshLiveData() {
             const history = getHistory();
             try {
@@ -769,7 +708,6 @@
             });
         }
         refreshLiveData();
-        refreshCompanyWallet();
     </script>
 </body>
 </html>
