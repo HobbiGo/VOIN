@@ -5,6 +5,9 @@ EVM-compatible digital signature verification (BSC Mainnet / Chain ID 56).
 Supports bytes, HexBytes and hexadecimal signatures.
 """
 
+from security.network_context import get_network_context
+
+
 import re
 
 from eth_account import Account
@@ -13,9 +16,6 @@ from eth_utils import is_address, to_checksum_address
 
 _EVM_HEX_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
-DEFAULT_CHAIN_ID = 56
-
-
 class VOINSignatureEngine:
 
     VERSION = "1.2.0"
@@ -164,7 +164,7 @@ class VOINSignatureEngine:
         return {
             "engine": "VOIN Digital Signature Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "algorithm": "EIP-191",
             "signature_formats": [
                 "BYTES",
@@ -176,5 +176,5 @@ class VOINSignatureEngine:
                 "BSC",
                 "EVM_COMPATIBLE"
             ],
-            "status": "MAINNET_READY"
+            "status": get_network_context()["status"]
         }
