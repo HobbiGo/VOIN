@@ -2,7 +2,6 @@ const DEFAULT_GATEWAY_URL = "";
 const DEFAULT_API_TOKEN = "";
 
 const PRESALE_PUBLIC_CONFIG = {
-  treasuryAddress: "0xAEb22359588A50e6F746004E66418Eb2c978dAA2",
   schedule: {
     startTimestampUtc: 1796083200, // 1 Desember 2026 00:00:00 UTC
     endTimestampUtc: 1861919999,   // 31 Desember 2028 23:59:59 UTC
@@ -116,7 +115,6 @@ export default {
             status: "OK",
             presale: {
               ...PRESALE_PUBLIC_CONFIG,
-              treasuryAddress: (env.TREASURY_ADDRESS || PRESALE_PUBLIC_CONFIG.treasuryAddress).trim(),
               contracts: {
                 voinToken: (env.VOIN_TOKEN_ADDRESS || "").trim(),
                 voinPresale: (env.VOIN_PRESALE_CONTRACT || "").trim(),
