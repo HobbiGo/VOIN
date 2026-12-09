@@ -380,7 +380,7 @@
         const CONFIGURED_API_URL = "";
         const API_URL = (CONFIGURED_API_URL || window.location.origin).replace(/\/+$/, "");
 
-        const RECEIVING_WALLET_ADDRESS = VOIN_CFG?.treasuryAddress || "0xAEb22359588A50e6F746004E66418Eb2c978dAA2";
+        const RECEIVING_WALLET_ADDRESS = VOIN_CFG?.treasuryAddress || "Not configured (Testnet)";
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
 
         const PRESALE_CAP_VOIN = VOIN_CFG?.limitsUsd?.totalPresaleVoinAllocation
@@ -496,15 +496,14 @@
                     if (accounts && accounts[0] && isValidEvmWallet(accounts[0])) {
                         const cleanAddr = accounts[0].trim();
                         if (inputEl) inputEl.value = cleanAddr;
-                        localStorage.setItem(STORAGE_WALLET_KEY, cleanAddr);
-                        localStorage.setItem(STORAGE_PROVIDER_KEY, walletName);
-                        closeWalletModal();
-                        renderInvestorDashboard();
+                        // Detection is not authentication. Do not persist a wallet until
+                        // the server verifies a one-time signature challenge.
+                        if (inputEl) inputEl.value = cleanAddr;
                         Swal.fire({
                             ...swalTheme,
-                            title: "Investor Wallet Connected",
-                            html: `<p style="font-size:14px;color:#cbd5e1;">Wallet: <strong style="color:#c084fc;">${walletName}</strong><br>Address: <strong style="color:#67e8f9;">${cleanAddr}</strong></p>`,
-                            icon: "success"
+                            title: "Wallet Detected",
+                            text: "Wallet address detected. Continue to sign the server Testnet login challenge.",
+                            icon: "info"
                         });
                         return;
                     }
@@ -668,7 +667,7 @@
                 return `
                     <tr>
                         <td colspan="5" class="py-6 px-3 text-center text-slate-400">
-                            No wallet purchase history yet. Buy VOIN (min $${MIN_PURCHASE_USD}) on <a href="index.html#presale" class="text-cyan-300 underline">Presale VOIN</a> to record your Converted VOIN, Timestamp, and Sales Rank.
+                            No verified BSC Testnet ledger entries are available for this wallet. Browser-local history is not treated as proof of purchase.
                         </td>
                     </tr>
                 `;
@@ -852,10 +851,14 @@
                     await loadAuthoritativeHistory();
                 } else {
                     authoritativeHistory = [];
+                    localStorage.removeItem(STORAGE_WALLET_KEY);
+                    localStorage.removeItem(STORAGE_PROVIDER_KEY);
                     renderInvestorDashboard();
                 }
             } catch (_) {
                 authoritativeHistory = [];
+                localStorage.removeItem(STORAGE_WALLET_KEY);
+                localStorage.removeItem(STORAGE_PROVIDER_KEY);
                 renderInvestorDashboard();
             }
         }
