@@ -22,14 +22,14 @@ function resolveChainId(env) {
       : null;
   if (expected === null) return null;
 
-  const raw = env?.VOIN_CHAIN_ID;
+  const raw = env?.EXPECTED_CHAIN_ID ?? env?.VOIN_CHAIN_ID;
   if (raw === undefined || raw === null || String(raw).trim() === "") return expected;
   const configured = Number(raw);
   return Number.isInteger(configured) && configured === expected ? expected : null;
 }
 
 function resolveRpcUrl(env, chainId) {
-  const configured = String(env?.VOIN_RPC_URL || "").trim();
+  const configured = String(env?.BSC_RPC_URL || env?.VOIN_RPC_URL || "").trim();
   if (configured && !/^https?:\/\//i.test(configured)) return null;
   if (configured) return configured;
   return chainId === 97
