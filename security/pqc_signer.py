@@ -7,12 +7,13 @@ Backend: dilithium-py (pure Python, untuk tahap edukasi/pengembangan).
 Untuk produksi: ganti backend ke liboqs-python (C-backed).
 """
 
+from security.network_context import get_network_context
+
+
 from __future__ import annotations
 
 import os
 from typing import Tuple
-
-DEFAULT_CHAIN_ID = 56
 
 # --- Pemilihan Backend -------------------------------------------------------
 # Menggunakan pure-Python dilithium-py untuk kemudahan development.
@@ -119,7 +120,7 @@ def describe() -> dict:
     return {
         "algorithm": "ML-DSA-44",
         "standard": "FIPS 204",
-        "chain_id": DEFAULT_CHAIN_ID,
+        "chain_id": get_network_context()["chain_id"],
         "backend": _BACKEND,
         "public_key_bytes": _PK_SIZE,
         "private_key_bytes": _SK_SIZE,
