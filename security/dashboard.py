@@ -258,7 +258,7 @@ class VOINSecurityDashboard:
             "recent_events":
                 self.get_recent_events(20),
 
-            "status": "READY_FOR_TESTING"
+            "status": get_network_context()["status"]
         }
 
     @classmethod
@@ -274,5 +274,5 @@ class VOINSecurityDashboard:
             "engine_status": True,
             "recent_events": True,
             "wallet_security_status": True,
-            "status": "READY_FOR_TESTING"
+            "status": get_network_context()["status"]
         }
