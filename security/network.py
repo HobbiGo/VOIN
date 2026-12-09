@@ -634,5 +634,5 @@ class VOINNetworkSecurityEngine:
                 self.storage_engine is not None
             ),
             "p2p_network": False,
-            "status": "MAINNET_READY"
+            "status": "READY_FOR_TESTING"
         }
