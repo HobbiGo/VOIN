@@ -51,7 +51,7 @@ function resolveChainId(env) {
 
 function resolveRpcUrl(env, chainId) {
   const configured = String(env?.BSC_RPC_URL || env?.VOIN_RPC_URL || "").trim();
-  if (configured && !/^https?:\/\//i.test(configured)) return null;
+  if (configured && !/^https:\/\//i.test(configured)) return null;
   if (configured) return configured;
   return chainId === 97
     ? "https://data-seed-prebsc-1-s1.binance.org:8545/"
