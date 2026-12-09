@@ -92,12 +92,14 @@ def is_presale_tx_used(tx_hash: str) -> bool:
     return row is not None
 
 def get_batch_spent_usd_wei(wallet: str, batch_id: int) -> int:
-    row = store.conn.execute(
-        "SELECT COALESCE(SUM(CAST(usd_value_wei AS INTEGER)), 0) AS total "
-        "FROM processed_presale_txs WHERE lower(buyer) = ? AND batch_id = ?",
+    # SQLite INTEGER is signed 64-bit; USD values scaled by 1e18 exceed that range.
+    # Fetch decimal strings and sum with Python's arbitrary-precision integers.
+    rows = store.conn.execute(
+        "SELECT usd_value_wei FROM processed_presale_txs "
+        "WHERE lower(buyer) = ? AND batch_id = ?",
         (wallet.lower(), int(batch_id)),
-    ).fetchone()
-    return int(row["total"] if row else 0)
+    ).fetchall()
+    return sum(int(row["usd_value_wei"]) for row in rows)
 
 verifier = BlockchainTransactionVerifier(
     rpc_url=rpc_url,
