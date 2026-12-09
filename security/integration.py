@@ -334,5 +334,5 @@ class VOINSecurityIntegration:
             "security_audit": True,
             "automatic_audit_logging": True,
             "rate_limiting": True,
-            "status": "READY_FOR_TESTING"
+            "status": get_network_context()["status"]
         }
