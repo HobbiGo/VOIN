@@ -12,13 +12,15 @@ Features:
 - Alert reporting
 """
 
+from security.network_context import get_network_context
+
+
 from contextlib import closing
 import hashlib
 import re
 import sqlite3
 import time
 
-DEFAULT_CHAIN_ID = 56
 _EVM_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _ZERO_ADDRESS = "0x" + ("0" * 40)
 
@@ -424,7 +426,7 @@ class VOINAlertEngine:
         return {
             "engine": "VOIN Security Alert Engine",
             "version": cls.VERSION,
-            "chain_id": DEFAULT_CHAIN_ID,
+            "chain_id": get_network_context()["chain_id"],
             "persistent_alerts": True,
             "duplicate_prevention": True,
             "risk_classification": True,
