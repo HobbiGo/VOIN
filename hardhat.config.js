@@ -12,29 +12,22 @@ const accounts = DEPLOYER_PRIVATE_KEY ? [DEPLOYER_PRIVATE_KEY] : [];
 module.exports = {
   solidity: {
     version: "0.8.20",
-    settings: {
-      optimizer: { enabled: true, runs: 200 },
-    },
+    settings: { optimizer: { enabled: true, runs: 200 } },
   },
   paths: {
-    // Kontrak Solidity saat ini memang berada di root repository.
+    // Kontrak Solidity saat ini berada di root repository.
     sources: "./",
     tests: "./tests",
     cache: "./cache",
     artifacts: "./artifacts",
   },
   networks: {
-    hardhat: { chainId: 31337 },
-    bscTestnet: {
-      url: BSC_TESTNET_RPC,
-      chainId: 97,
-      accounts,
+    hardhat: {
+      chainId: 31337,
+      initialDate: "2026-12-01T00:00:00.000Z",
     },
-    bscMainnet: {
-      url: BSC_MAINNET_RPC,
-      chainId: 56,
-      accounts,
-    },
+    bscTestnet: { url: BSC_TESTNET_RPC, chainId: 97, accounts },
+    bscMainnet: { url: BSC_MAINNET_RPC, chainId: 56, accounts },
   },
   etherscan: {
     apiKey: { bsc: BSCSCAN_API_KEY, bscTestnet: BSCSCAN_API_KEY },
