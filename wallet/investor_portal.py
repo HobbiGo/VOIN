@@ -60,6 +60,12 @@ class InvestorWalletPortal:
             );
             CREATE INDEX IF NOT EXISTS idx_wallet_sessions_wallet
                 ON investor_wallet_sessions(wallet, expires_at);
+            CREATE TABLE IF NOT EXISTS investor_wallet_challenge_limits (
+                client_key TEXT PRIMARY KEY,
+                window_started_at INTEGER NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                blocked_until INTEGER NOT NULL DEFAULT 0
+            );
         """)
 
     @staticmethod
@@ -71,6 +77,64 @@ class InvestorWalletPortal:
     @staticmethod
     def _token_hash(token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def consume_challenge_rate_limit(
+        self,
+        client_key: str,
+        *,
+        max_attempts: int = 5,
+        window_seconds: int = 300,
+        now: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        if not isinstance(client_key, str) or not client_key.strip():
+            raise ValueError("Rate-limit client key is required.")
+        if max_attempts < 1 or window_seconds < 1:
+            raise ValueError("Rate-limit settings must be positive.")
+        key = hashlib.sha256(client_key.strip().encode("utf-8")).hexdigest()
+        timestamp = int(time.time() if now is None else now)
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute(
+                    "SELECT window_started_at, attempt_count, blocked_until "
+                    "FROM investor_wallet_challenge_limits WHERE client_key = ?",
+                    (key,),
+                ).fetchone()
+                if row is None:
+                    started, attempts, blocked_until = timestamp, 0, 0
+                else:
+                    started = int(row["window_started_at"])
+                    attempts = int(row["attempt_count"])
+                    blocked_until = int(row["blocked_until"])
+                if blocked_until > timestamp:
+                    self._db.execute("COMMIT")
+                    return {"allowed": False, "retry_after": blocked_until - timestamp, "remaining": 0}
+                if timestamp - started >= window_seconds:
+                    started, attempts, blocked_until = timestamp, 0, 0
+                if attempts >= max_attempts:
+                    blocked_until = timestamp + window_seconds
+                    self._db.execute(
+                        "INSERT INTO investor_wallet_challenge_limits "
+                        "(client_key, window_started_at, attempt_count, blocked_until) VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT(client_key) DO UPDATE SET window_started_at=excluded.window_started_at, "
+                        "attempt_count=excluded.attempt_count, blocked_until=excluded.blocked_until",
+                        (key, started, attempts, blocked_until),
+                    )
+                    self._db.execute("COMMIT")
+                    return {"allowed": False, "retry_after": window_seconds, "remaining": 0}
+                attempts += 1
+                self._db.execute(
+                    "INSERT INTO investor_wallet_challenge_limits "
+                    "(client_key, window_started_at, attempt_count, blocked_until) VALUES (?, ?, ?, 0) "
+                    "ON CONFLICT(client_key) DO UPDATE SET window_started_at=excluded.window_started_at, "
+                    "attempt_count=excluded.attempt_count, blocked_until=0",
+                    (key, started, attempts),
+                )
+                self._db.execute("COMMIT")
+                return {"allowed": True, "retry_after": 0, "remaining": max_attempts - attempts}
+            except Exception:
+                self._db.execute("ROLLBACK")
+                raise
 
     def create_challenge(self, wallet: str, now: Optional[int] = None) -> Dict[str, str]:
         checksum = self._normalize_wallet(wallet)
@@ -187,15 +251,33 @@ class InvestorWalletPortal:
             )
             return int(result.rowcount)
 
-    def get_verified_purchases(self, wallet: str, limit: int = 100) -> List[Dict[str, Any]]:
+    def get_verified_purchase_totals(self, wallet: str) -> Dict[str, Any]:
+        checksum = self._normalize_wallet(wallet)
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT usd_value_wei, voin_amount_wei FROM processed_presale_txs "
+                "WHERE lower(buyer) = ?",
+                (checksum.lower(),),
+            ).fetchall()
+        # Wei values can exceed SQLite's signed 64-bit integer range; sum as Python ints.
+        return {
+            "purchase_count": len(rows),
+            "total_usd_wei": str(sum(int(row["usd_value_wei"]) for row in rows)),
+            "total_voin_wei": str(sum(int(row["voin_amount_wei"]) for row in rows)),
+        }
+
+    def get_verified_purchases(
+        self, wallet: str, limit: int = 100, offset: int = 0
+    ) -> List[Dict[str, Any]]:
         checksum = self._normalize_wallet(wallet)
         safe_limit = max(1, min(int(limit), 100))
+        safe_offset = max(0, int(offset))
         with self._lock:
             rows = self._db.execute(
                 "SELECT tx_hash, buyer, batch_id, usd_value_wei, voin_amount_wei, recorded_at_ns "
                 "FROM processed_presale_txs WHERE lower(buyer) = ? "
-                "ORDER BY recorded_at_ns DESC LIMIT ?",
-                (checksum.lower(), safe_limit),
+                "ORDER BY recorded_at_ns DESC LIMIT ? OFFSET ?",
+                (checksum.lower(), safe_limit, safe_offset),
             ).fetchall()
         return [
             {
