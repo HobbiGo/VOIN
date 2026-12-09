@@ -307,6 +307,18 @@ def create_investor_wallet_challenge():
     if investor_portal is None:
         return jsonify({"status": "error", "reason": "Investor wallet authentication is not configured."}), 503
     body = request.get_json(silent=True) or {}
+    client_key = request.remote_addr or "unknown-client"
+    rate = investor_portal.consume_challenge_rate_limit(
+        f"challenge:{client_key}", max_attempts=5, window_seconds=300
+    )
+    if not rate["allowed"]:
+        response = jsonify({
+            "status": "error",
+            "reason": "Too many wallet challenge requests. Try again later.",
+            "retry_after": rate["retry_after"],
+        })
+        response.headers["Retry-After"] = str(rate["retry_after"])
+        return response, 429
     try:
         challenge = investor_portal.create_challenge(body.get("wallet_address", ""))
         return jsonify({"status": "ok", **challenge})
@@ -376,18 +388,28 @@ def get_investor_dashboard_summary():
     if not wallet:
         return jsonify({"status": "error", "reason": "Authentication required."}), 401
     try:
-        purchases = investor_portal.get_verified_purchases(wallet, limit=100)
-        total_usd_wei = sum(int(item["usd_value_wei"]) for item in purchases)
-        total_voin_wei = sum(int(item["voin_amount_wei"]) for item in purchases)
+        try:
+            offset = max(0, int(request.args.get("offset", "0")))
+        except (TypeError, ValueError):
+            return jsonify({"status": "error", "reason": "offset must be a non-negative integer."}), 400
+        limit = 100
+        totals = investor_portal.get_verified_purchase_totals(wallet)
+        purchases = investor_portal.get_verified_purchases(wallet, limit=limit, offset=offset)
+        total_usd_wei = int(totals["total_usd_wei"])
+        total_voin_wei = int(totals["total_voin_wei"])
+        purchase_count = int(totals["purchase_count"])
         return jsonify({
             "status": "ok",
             "wallet_address": wallet,
             "chain_id": MAINNET_CHAIN_ID,
-            "purchase_count": len(purchases),
+            "purchase_count": purchase_count,
             "total_usd_wei": str(total_usd_wei),
             "total_voin_wei": str(total_voin_wei),
             "total_usd": _wei_to_decimal_string(total_usd_wei),
             "total_voin": _wei_to_decimal_string(total_voin_wei),
+            "limit": limit,
+            "offset": offset,
+            "has_more": offset + len(purchases) < purchase_count,
             "purchases": purchases,
         })
     except Exception:
