@@ -63,7 +63,9 @@ class VOINChallengeEngine:
         if not isinstance(wallet_address, str):
             raise ValueError("Invalid wallet address")
 
-        cleaned = wallet_address.strip()\n        if cleaned[:2].lower() == "0x":\n            cleaned = "0x" + cleaned[2:]
+        cleaned = wallet_address.strip()
+        if cleaned[:2].lower() == "0x":
+            cleaned = "0x" + cleaned[2:]
         if not cleaned:
             raise ValueError("Invalid wallet address")
 
