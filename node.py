@@ -125,6 +125,11 @@ investor_portal = (
 )
 INVESTOR_SESSION_COOKIE = "voin_investor_session"
 INVESTOR_COOKIE_SECURE = (os.getenv("INVESTOR_COOKIE_SECURE", "true").lower() == "true")
+INVESTOR_COOKIE_SAMESITE = (os.getenv("INVESTOR_COOKIE_SAMESITE") or "None").strip().capitalize()
+if INVESTOR_COOKIE_SAMESITE not in {"Lax", "Strict", "None"}:
+    raise RuntimeError("INVESTOR_COOKIE_SAMESITE harus Lax, Strict, atau None.")
+if INVESTOR_COOKIE_SAMESITE == "None" and not INVESTOR_COOKIE_SECURE:
+    raise RuntimeError("Cookie SameSite=None wajib menggunakan Secure=true.")
 
 def _investor_wallet_from_session():
     if investor_portal is None:
@@ -216,7 +221,17 @@ def _broadcast_block_to_peers(block, sig_e, sig_p, skip_peer=None):
 # 4. FLASK APP & ROUTES
 # ============================================================
 app = Flask(__name__)
-CORS(app)
+# Browser dashboard API calls may be cross-origin (Pages -> API host). Restrict
+# credentialed CORS to the exact HTTPS dashboard hostname; never combine cookies
+# with a wildcard origin.
+_dashboard_origins = [f"https://{VOIN_PUBLIC_DOMAIN}"] if VOIN_PUBLIC_DOMAIN else []
+CORS(
+    app,
+    resources={r"/api/*": {"origins": _dashboard_origins}},
+    supports_credentials=True,
+    allow_headers=["Content-Type", "Authorization", "X-API-Token"],
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+)
 
 BLOCKED_STATIC_EXTS = {".py", ".db", ".sqlite", ".sqlite3", ".json", ".env", ".sh", ".sol"}
 
@@ -312,7 +327,7 @@ def verify_investor_wallet_challenge():
         response = make_response(jsonify({"status": "ok", "wallet_address": wallet, "chain_id": MAINNET_CHAIN_ID}))
         response.set_cookie(
             INVESTOR_SESSION_COOKIE, token, max_age=investor_portal.session_ttl_seconds,
-            httponly=True, secure=INVESTOR_COOKIE_SECURE, samesite="Strict", path="/"
+            httponly=True, secure=INVESTOR_COOKIE_SECURE, samesite=INVESTOR_COOKIE_SAMESITE, path="/"
         )
         return response
     except (TypeError, ValueError) as exc:
@@ -336,7 +351,7 @@ def logout_investor_wallet():
         investor_portal.revoke_session(token)
     response = make_response(jsonify({"status": "ok", "authenticated": False}))
     response.delete_cookie(INVESTOR_SESSION_COOKIE, path="/", secure=INVESTOR_COOKIE_SECURE,
-                           httponly=True, samesite="Strict")
+                           httponly=True, samesite=INVESTOR_COOKIE_SAMESITE)
     return response
 
 
