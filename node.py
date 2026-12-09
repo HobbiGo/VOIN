@@ -14,7 +14,10 @@ from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from security.signatures import VOINSignatureEngine
 
-from presale_contract import BATCH_PRICES_USD, BATCH_VOIN_ALLOCATION, TOTAL_BATCHES
+from presale_contract import (
+    BATCH_PRICES_USD, BATCH_VOIN_ALLOCATION, TOTAL_BATCHES,
+    BlockchainTransactionVerifier, TOKENS_PURCHASED_TOPIC0,
+)
 from security.pqc_signer import generate_keypair, sign as pqc_sign
 from voin import (
     REQUIRED_TX_FIELDS,
@@ -25,30 +28,14 @@ from voin import (
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 API_TOKEN = (os.getenv("API_TOKEN") or "").strip()
+# Customer Center and verifier are deliberately Testnet-only in this branch.
+TESTNET_CHAIN_ID = 97
+TESTNET_RPC_URL = "https://data-seed-prebsc-1-s1.binance.org:8545/"
 
 DB_PATH = os.getenv("VOIN_DB_PATH", os.path.join(BASE_DIR, "voin.db") if __name__ == "__main__" else ":memory:")
 SKIP_ONCHAIN_VERIFICATION = os.getenv("SKIP_ONCHAIN_VERIFICATION", "false").lower() == "true"
 
-MAINNET_RPC_URL = "https://bsc-dataseed.binance.org/"
-MAINNET_CHAIN_ID = 56
-DEFAULT_TREASURY = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
-
-
-def _load_deployed_mainnet_fallback() -> dict:
-    for fname in ("deployed_voin_mainnet.json", "deployed_voin_addresses.json"):
-        fpath = os.path.join(BASE_DIR, fname)
-        if os.path.isfile(fpath):
-            try:
-                with open(fpath, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if isinstance(data, dict):
-                    return data
-            except Exception:
-                pass
-    return {}
-
-
-_DEPLOYED_FALLBACK = _load_deployed_mainnet_fallback()
+DEFAULT_TREASURY = ""
 
 
 # ============================================================
@@ -109,18 +96,21 @@ chain = VoinChain(genesis_data=genesis_data, difficulty=1, store=store)
 PEERS = set()
 LOCK = threading.Lock()
 
-expected_chain_id_raw = (os.getenv("EXPECTED_CHAIN_ID") or str(MAINNET_CHAIN_ID)).strip()
-expected_chain_id = int(expected_chain_id_raw) if expected_chain_id_raw else None
+expected_chain_id_raw = (os.getenv("EXPECTED_CHAIN_ID") or str(TESTNET_CHAIN_ID)).strip()
+try:
+    expected_chain_id = int(expected_chain_id_raw)
+except ValueError:
+    expected_chain_id = None
 
-presale_contract_addr = (
-    os.getenv("VOIN_PRESALE_CONTRACT")
-    or _DEPLOYED_FALLBACK.get("VOIN_PRESALE_CONTRACT")
-    or _DEPLOYED_FALLBACK.get("voinPresale")
-    or ""
-).strip()
-
-rpc_url = (os.getenv("BSC_RPC_URL") or MAINNET_RPC_URL).strip()
+presale_contract_addr = (os.getenv("VOIN_PRESALE_CONTRACT") or "").strip()
+rpc_url = (os.getenv("BSC_RPC_URL") or TESTNET_RPC_URL).strip()
 treasury_addr = (os.getenv("TREASURY_ADDRESS") or DEFAULT_TREASURY).strip()
+
+# Refuse accidental Mainnet configuration in this isolated test branch.
+if expected_chain_id != TESTNET_CHAIN_ID:
+    raise RuntimeError("This branch is Testnet-only: EXPECTED_CHAIN_ID must be 97")
+if "binance.org" in rpc_url.lower() and "prebsc" not in rpc_url.lower():
+    raise RuntimeError("This branch is Testnet-only: BSC_RPC_URL must point to BSC Testnet")
 
 # The legacy Presale purchase path is disabled. Do not initialize an RPC verifier at import time.
 
@@ -160,8 +150,9 @@ def _normalize_hex_sig(sig) -> str:
 
 
 def _is_authorized() -> bool:
+    # Fail closed: an unset server-to-server token never grants access.
     if not API_TOKEN:
-        return True
+        return False
     auth_header = (request.headers.get("Authorization") or "").strip()
     bearer_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
     x_token = (request.headers.get("X-API-Token") or "").strip()
@@ -189,7 +180,29 @@ def _broadcast_block_to_peers(block, sig_e, sig_p, skip_peer=None):
 # 4. FLASK APP & ROUTES
 # ============================================================
 app = Flask(__name__)
-CORS(app)
+_ALLOWED_CORS_ORIGINS = tuple(
+    origin.strip().rstrip("/")
+    for origin in (os.getenv("API_CORS_ALLOWED_ORIGINS") or "").split(",")
+    if origin.strip() and origin.strip() != "*"
+)
+if _ALLOWED_CORS_ORIGINS:
+    CORS(
+        app,
+        resources={r"/api/*": {"origins": list(_ALLOWED_CORS_ORIGINS)}},
+        supports_credentials=True,
+        methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-API-Token"],
+        expose_headers=[],
+        max_age=600,
+    )
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Cache-Control", "no-store" if request.path.startswith("/api/") else "public, max-age=300")
+    return response
 
 BLOCKED_STATIC_EXTS = {".py", ".db", ".sqlite", ".sqlite3", ".json", ".env", ".sh", ".sol"}
 
@@ -215,7 +228,11 @@ def serve_static(filename):
 
 
 # ---------- CUSTOMER WALLET AUTHENTICATION ----------
-CUSTOMER_DATABASE_URL = (os.getenv("VOIN_CUSTOMER_DATABASE_URL") or "").strip()
+CUSTOMER_DATABASE_URL = (
+    os.getenv("CUSTOMER_CENTER_DATABASE_URL")
+    or os.getenv("VOIN_CUSTOMER_DATABASE_URL")
+    or ""
+).strip()
 CUSTOMER_SESSION_COOKIE = "voin_customer_session"
 CUSTOMER_SESSION_DAYS = 7
 CUSTOMER_SESSION_SECURE = (os.getenv("CUSTOMER_SESSION_COOKIE_SECURE") or "true").lower() == "true"
@@ -242,7 +259,7 @@ def _customer_origin_allowed():
         return False
     configured = {
         item.strip().rstrip("/")
-        for item in (os.getenv("CUSTOMER_AUTH_ALLOWED_ORIGINS") or "").split(",")
+        for item in (os.getenv("API_CORS_ALLOWED_ORIGINS") or os.getenv("CUSTOMER_AUTH_ALLOWED_ORIGINS") or "").split(",")
         if item.strip()
     }
     if origin.rstrip("/") in configured:
@@ -330,7 +347,7 @@ def customer_auth_challenge():
         "Statement: Sign in to VOIN Customer Center. This message does not authorize a transaction, token approval, or transfer.\n"
         f"URI: {uri}\n"
         "Version: 1\n"
-        "Chain ID: 56\n"
+        f"Chain ID: {TESTNET_CHAIN_ID}\n"
         f"Nonce: {nonce}\n"
         f"Issued At: {now.isoformat()}\n"
         f"Expiration Time: {expires.isoformat()}\n"
@@ -502,19 +519,170 @@ def customer_center_me():
 
 
 # ---------- PRESALE API ----------
+@app.route("/api/investor/verify-testnet-transaction", methods=["POST"])
+def verify_testnet_investor_transaction():
+    if not _customer_origin_allowed():
+        return jsonify({"ok": False, "error": "Request origin rejected"}), 403
+    body = request.get_json(silent=True) or {}
+    tx_hash = body.get("tx_hash")
+    if not isinstance(tx_hash, str) or len(tx_hash) != 66:
+        return jsonify({"ok": False, "error": "A valid Testnet transaction hash is required"}), 400
+
+    try:
+        with _customer_db() as connection:
+            resolved = _resolve_customer_account(
+                connection, request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
+            )
+            if not resolved:
+                return _customer_cookie_response({"ok": False, "error": "Authentication required"}, 401)
+            wallet = (resolved[0].get("wallet_address") or "").lower()
+            if not wallet:
+                return jsonify({"ok": False, "error": "Authenticated wallet identity is missing"}), 403
+
+            verifier = BlockchainTransactionVerifier(
+                rpc_url=rpc_url,
+                presale_contract_address=presale_contract_addr,
+                expected_chain_id=expected_chain_id,
+            )
+            verification = verifier.verify_presale_transaction(
+                tx_hash=tx_hash,
+                expected_buyer=wallet,
+            )
+            if not verification.valid:
+                return jsonify({
+                    "ok": False,
+                    "verified": False,
+                    "reason": verification.reason,
+                }), 422
+
+            if (
+                verification.chain_id != TESTNET_CHAIN_ID
+                or verification.log_index is None
+                or not verification.presale_contract_address
+                or not verification.event_topic0
+                or not verification.payment_token
+                or verification.timestamp is None
+            ):
+                return jsonify({"ok": False, "error": "Verified event is missing required ledger fields"}), 422
+
+            connection.execute(
+                """
+                INSERT INTO customer_center.investor_ledger (
+                    chain_id, tx_hash, log_index, wallet_address,
+                    presale_contract_address, payment_token_address,
+                    amount_paid_raw, usd_value_wei, voin_amount_wei,
+                    batch_id, block_number, block_timestamp, event_topic0
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    verification.chain_id, verification.tx_hash, verification.log_index,
+                    wallet, verification.presale_contract_address, verification.payment_token,
+                    str(verification.amount_paid_raw), str(verification.usd_value_wei),
+                    str(verification.voin_amount_wei), verification.batch_id,
+                    verification.block_number,
+                    datetime.fromtimestamp(verification.timestamp, timezone.utc),
+                    verification.event_topic0,
+                ),
+            )
+
+        return jsonify({
+            "ok": True,
+            "verified": True,
+            "recorded": True,
+            "source": "verified_testnet_ledger",
+            "chain_id": TESTNET_CHAIN_ID,
+            "tx_hash": verification.tx_hash,
+            "batch": verification.batch_id,
+            "block_number": verification.block_number,
+        }), 201
+    except Exception as exc:
+        # Do not disclose SQL/RPC internals. Duplicate (chain, tx, log) is rejected.
+        if type(exc).__name__ == "UniqueViolation":
+            return jsonify({"ok": False, "error": "This Testnet event is already recorded"}), 409
+        app.logger.warning("Testnet transaction verification unavailable: %s", type(exc).__name__)
+        return jsonify({"ok": False, "error": "Testnet verification or ledger recording is temporarily unavailable"}), 503
+
+
+@app.route("/api/investor/history", methods=["GET"])
+def investor_history():
+    raw_token = request.cookies.get(CUSTOMER_SESSION_COOKIE, "")
+    try:
+        with _customer_db() as connection:
+            resolved = _resolve_customer_account(connection, raw_token)
+            if not resolved:
+                return _customer_cookie_response({"ok": False, "error": "Authentication required"}, 401, clear=bool(raw_token))
+            wallet = (resolved[0].get("wallet_address") or "").lower()
+            rows = connection.execute(
+                """
+                SELECT tx_hash, batch_id, payment_token_address,
+                       amount_paid_raw::text, usd_value_wei::text,
+                       voin_amount_wei::text, block_number, block_timestamp,
+                       log_index, chain_id
+                FROM customer_center.investor_ledger
+                WHERE wallet_address = %s
+                ORDER BY block_number DESC, log_index DESC
+                LIMIT 500
+                """,
+                (wallet,),
+            ).fetchall()
+        entries = [{
+            "tx_hash": row[0], "batch": row[1], "payment_token": row[2],
+            "amount_paid_raw": row[3], "usd_value_wei": row[4],
+            "voin_amount_wei": row[5], "block_number": row[6],
+            "timestamp": row[7].isoformat() if row[7] else None,
+            "log_index": row[8], "chain_id": row[9], "status": "Verified on BSC Testnet",
+        } for row in rows]
+        return _customer_cookie_response({"ok": True, "source": "verified_testnet_ledger", "wallet_address": wallet, "entries": entries})
+    except Exception:
+        app.logger.exception("Investor ledger history lookup failed")
+        return jsonify({"ok": False, "error": "Investor history is temporarily unavailable"}), 503
+
+
 @app.route("/api/presale-stats", methods=["GET"])
 def get_stats():
-    with LOCK:
+    try:
+        with _customer_db() as connection:
+            rows = connection.execute(
+                """
+                SELECT batch_id, COALESCE(SUM(voin_amount_wei), 0)::text
+                FROM customer_center.investor_ledger
+                WHERE chain_id = %s
+                GROUP BY batch_id
+                """,
+                (TESTNET_CHAIN_ID,),
+            ).fetchall()
+        batch_details = {str(i): 0.0 for i in range(1, TOTAL_BATCHES + 1)}
+        for batch_id, total_wei in rows:
+            if 1 <= int(batch_id) <= TOTAL_BATCHES:
+                batch_details[str(batch_id)] = int(total_wei) / 1e18
+        sold = sum(batch_details.values())
+        current_batch = next((i for i in range(1, TOTAL_BATCHES + 1) if batch_details[str(i)] < BATCH_VOIN_ALLOCATION), TOTAL_BATCHES)
         return jsonify({
+            "status": "verified_testnet_ledger",
+            "source": "customer_center.investor_ledger",
+            "chain_id": TESTNET_CHAIN_ID,
             "total_supply": TOTAL_SUPPLY_VOIN,
             "presale_allocation": PRESALE_ALLOCATION_VOIN,
-            "tokens_sold": presale_state.presale_sold,
-            "tokens_remaining": max(0, PRESALE_ALLOCATION_VOIN - presale_state.presale_sold),
-            "current_batch": presale_state.current_batch,
-            "batch_details": dict(presale_state.batch_sold),
+            "tokens_sold": sold,
+            "tokens_remaining": max(0, PRESALE_ALLOCATION_VOIN - sold),
+            "current_batch": current_batch,
+            "batch_details": batch_details,
             "batch_prices_usd": dict(BATCH_PRICES_USD),
         })
-
+    except Exception as exc:
+        app.logger.warning("Testnet ledger stats unavailable: %s", type(exc).__name__)
+        return jsonify({
+            "status": "unverified",
+            "source": "no_authoritative_testnet_ledger_configured",
+            "chain_id": TESTNET_CHAIN_ID,
+            "total_supply": TOTAL_SUPPLY_VOIN,
+            "presale_allocation": PRESALE_ALLOCATION_VOIN,
+            "tokens_sold": None,
+            "tokens_remaining": None,
+            "current_batch": None,
+            "batch_details": {},
+            "batch_prices_usd": dict(BATCH_PRICES_USD),
+        }), 503
 
 @app.route("/api/buy", methods=["POST"])
 def buy_presale():

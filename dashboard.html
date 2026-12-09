@@ -377,10 +377,10 @@
 
     <script>
         const VOIN_CFG = typeof window.VOIN_PRESALE_CONFIG !== "undefined" ? window.VOIN_PRESALE_CONFIG : null;
-        const CONFIGURED_API_URL = "";
+        const CONFIGURED_API_URL = window.VOIN_API_BASE_URL || VOIN_CFG?.apiBaseUrl || "";
         const API_URL = (CONFIGURED_API_URL || window.location.origin).replace(/\/+$/, "");
 
-        const RECEIVING_WALLET_ADDRESS = VOIN_CFG?.treasuryAddress || "0xAEb22359588A50e6F746004E66418Eb2c978dAA2";
+        const RECEIVING_WALLET_ADDRESS = VOIN_CFG?.treasuryAddress || "Not configured (Testnet)";
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
 
         const PRESALE_CAP_VOIN = VOIN_CFG?.limitsUsd?.totalPresaleVoinAllocation
@@ -394,6 +394,8 @@
         const STORAGE_INVESTOR_NAME_KEY = "voin_investor_name";
 
         let selectedCommonWalletName = "";
+        let authoritativeHistory = [];
+        let ledgerSourceStatus = "unverified";
 
         const swalTheme = {
             background: "#0c122e",
@@ -419,21 +421,48 @@
             });
         }
 
+        // Investor totals and history are server-ledger only. Browser storage is never authoritative.
         function getHistory() {
-            try {
-                const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
-                return raw ? JSON.parse(raw) : [];
-            } catch (_) {
-                return [];
-            }
+            return Array.isArray(authoritativeHistory) ? authoritativeHistory : [];
         }
 
         function getWalletSpecificEntries() {
-            const rawWallet = (localStorage.getItem(STORAGE_WALLET_KEY) || "").trim();
-            const wallet = isValidEvmWallet(rawWallet) ? rawWallet : "";
-            const history = getHistory();
-            if (!wallet) return history;
-            return history.filter((h) => (h.wallet || "").toLowerCase() === wallet.toLowerCase());
+            return getHistory();
+        }
+
+        function mapLedgerEntry(entry) {
+            const paid = Number(entry.usd_value_wei || 0) / 1e18;
+            const voin = Number(entry.voin_amount_wei || 0) / 1e18;
+            const date = entry.timestamp ? new Date(entry.timestamp) : null;
+            return {
+                wallet: localStorage.getItem(STORAGE_WALLET_KEY) || "",
+                batch: entry.batch,
+                amountPaid: paid,
+                buyResultVoin: voin,
+                status: "Verified on BSC Testnet",
+                txHash: entry.tx_hash,
+                dateStr: date && !Number.isNaN(date.valueOf()) ? date.toLocaleDateString() : "-",
+                monthStr: date && !Number.isNaN(date.valueOf()) ? date.toLocaleString(undefined, { month: "short" }) : "-",
+                dayStr: date && !Number.isNaN(date.valueOf()) ? date.toLocaleString(undefined, { weekday: "short" }) : "-",
+                timeStr: date && !Number.isNaN(date.valueOf()) ? date.toLocaleTimeString() : "-",
+                salesRank: "-"
+            };
+        }
+
+        async function loadAuthoritativeHistory() {
+            const response = await fetch(`${API_URL}/api/investor/history`, {
+                method: "GET",
+                credentials: "include",
+                headers: { "Accept": "application/json" }
+            });
+            if (!response.ok) throw new Error(`Investor history HTTP ${response.status}`);
+            const data = await response.json();
+            if (!data.ok || data.source !== "verified_testnet_ledger" || !Array.isArray(data.entries)) {
+                throw new Error("Server did not return verified Testnet ledger data");
+            }
+            authoritativeHistory = data.entries.map(mapLedgerEntry);
+            ledgerSourceStatus = "verified_testnet_ledger";
+            renderInvestorDashboard();
         }
 
         function openWalletModal() {
@@ -467,15 +496,14 @@
                     if (accounts && accounts[0] && isValidEvmWallet(accounts[0])) {
                         const cleanAddr = accounts[0].trim();
                         if (inputEl) inputEl.value = cleanAddr;
-                        localStorage.setItem(STORAGE_WALLET_KEY, cleanAddr);
-                        localStorage.setItem(STORAGE_PROVIDER_KEY, walletName);
-                        closeWalletModal();
-                        renderInvestorDashboard();
+                        // Detection is not authentication. Do not persist a wallet until
+                        // the server verifies a one-time signature challenge.
+                        if (inputEl) inputEl.value = cleanAddr;
                         Swal.fire({
                             ...swalTheme,
-                            title: "Investor Wallet Connected",
-                            html: `<p style="font-size:14px;color:#cbd5e1;">Wallet: <strong style="color:#c084fc;">${walletName}</strong><br>Address: <strong style="color:#67e8f9;">${cleanAddr}</strong></p>`,
-                            icon: "success"
+                            title: "Wallet Detected",
+                            text: "Wallet address detected. Continue to sign the server Testnet login challenge.",
+                            icon: "info"
                         });
                         return;
                     }
@@ -521,33 +549,72 @@
             }
         }
 
-        function connectInvestorWalletFinal() {
+        async function connectInvestorWalletFinal() {
             const addr = (document.getElementById("modalWalletInput").value || "").trim();
             if (!isValidEvmWallet(addr)) {
-                Swal.fire({
-                    ...swalTheme,
-                    title: "Invalid Investor Wallet",
-                    html: `<p style="font-size:14px;color:#cbd5e1;">Please enter a valid EVM wallet address starting with <strong style="color:#67e8f9;">0x</strong> followed by 40 hex characters.</p>`,
-                    icon: "error"
-                });
+                Swal.fire({ ...swalTheme, title: "Invalid Investor Wallet", text: "Enter a valid EVM wallet address.", icon: "error" });
+                return;
+            }
+            if (!window.ethereum || typeof window.ethereum.request !== "function") {
+                Swal.fire({ ...swalTheme, title: "Wallet Provider Required", text: "Connect an injected browser wallet to sign the Testnet login challenge.", icon: "warning" });
                 return;
             }
 
-            const providerLabel = selectedCommonWalletName || "Investor Wallet";
-            localStorage.setItem(STORAGE_WALLET_KEY, addr);
-            localStorage.setItem(STORAGE_PROVIDER_KEY, providerLabel);
-            closeWalletModal();
-            renderInvestorDashboard();
-
-            Swal.fire({
-                ...swalTheme,
-                title: "Investor Wallet Connected",
-                html: `<p style="font-size:14px;color:#cbd5e1;">Wallet: <strong style="color:#c084fc;">${providerLabel}</strong><br>Address: <strong style="color:#67e8f9;">${addr}</strong></p>`,
-                icon: "success"
-            });
+            try {
+                const connectedChain = await window.ethereum.request({ method: "eth_chainId" });
+                if (Number.parseInt(connectedChain, 16) !== 97) {
+                    throw new Error("Switch the wallet to BNB Smart Chain Testnet (Chain ID 97) before signing in.");
+                }
+                const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+                const active = (accounts && accounts[0]) ? accounts[0] : "";
+                if (!active || active.toLowerCase() !== addr.toLowerCase()) {
+                    throw new Error("The entered address does not match the connected wallet.");
+                }
+                const challengeResponse = await fetch(`${API_URL}/api/customer-auth/challenge`, {
+                    method: "POST", credentials: "include",
+                    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                    body: JSON.stringify({ wallet_address: active.toLowerCase() })
+                });
+                const challenge = await challengeResponse.json();
+                if (!challengeResponse.ok || !challenge.ok || !challenge.message) {
+                    throw new Error(challenge.error || "Could not create a Testnet login challenge.");
+                }
+                const signature = await window.ethereum.request({
+                    method: "personal_sign",
+                    params: [challenge.message, active]
+                });
+                const verifyResponse = await fetch(`${API_URL}/api/customer-auth/verify`, {
+                    method: "POST", credentials: "include",
+                    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                    body: JSON.stringify({
+                        wallet_address: active.toLowerCase(),
+                        challenge_id: challenge.challenge_id,
+                        signature
+                    })
+                });
+                const verified = await verifyResponse.json();
+                if (!verifyResponse.ok || !verified.ok || !verified.authenticated) {
+                    throw new Error(verified.error || "Wallet signature verification failed.");
+                }
+                localStorage.setItem(STORAGE_WALLET_KEY, active.toLowerCase());
+                localStorage.setItem(STORAGE_PROVIDER_KEY, selectedCommonWalletName || "Browser Wallet");
+                closeWalletModal();
+                await loadAuthoritativeHistory();
+                Swal.fire({ ...swalTheme, title: "Testnet Wallet Authenticated", text: "Your account is authenticated. Investor history is loaded only from the server ledger.", icon: "success" });
+            } catch (err) {
+                Swal.fire({ ...swalTheme, title: "Wallet Authentication Failed", text: err?.message || "Authentication was not completed.", icon: "error" });
+            }
         }
 
-        function disconnectWallet() {
+        async function disconnectWallet() {
+            try {
+                await fetch(`${API_URL}/api/customer-auth/logout`, {
+                    method: "POST", credentials: "include",
+                    headers: { "Accept": "application/json" }
+                });
+            } catch (_) {}
+            authoritativeHistory = [];
+            ledgerSourceStatus = "unverified";
             localStorage.removeItem(STORAGE_WALLET_KEY);
             localStorage.removeItem(STORAGE_PROVIDER_KEY);
             selectedCommonWalletName = "";
@@ -604,7 +671,7 @@
                 return `
                     <tr>
                         <td colspan="5" class="py-6 px-3 text-center text-slate-400">
-                            No wallet purchase history yet. Buy VOIN (min $${MIN_PURCHASE_USD}) on <a href="index.html#presale" class="text-cyan-300 underline">Presale VOIN</a> to record your Converted VOIN, Timestamp, and Sales Rank.
+                            No verified BSC Testnet ledger entries are available for this wallet. Browser-local history is not treated as proof of purchase.
                         </td>
                     </tr>
                 `;
@@ -749,33 +816,63 @@
         }
 
         async function refreshLiveData() {
-            const history = getHistory();
             try {
                 const res = await fetch(`${API_URL}/api/presale-stats`, {
-                    method: "GET",
+                    method: "GET", credentials: "include",
                     headers: { "Accept": "application/json" }
                 });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
-
-                const currentBatch = Number(data.current_batch) || 1;
-                const sold = Number(data.tokens_sold) || 0;
+                if (!res.ok || data.status !== "verified_testnet_ledger") {
+                    ledgerSourceStatus = "unverified";
+                    document.getElementById("statActiveBatch").innerText = "Awaiting verified Testnet data";
+                    document.getElementById("presaleProgressBar").style.width = "0%";
+                    document.getElementById("presaleProgressLabel").innerText = "No verified Testnet ledger data available";
+                    renderLiveRankAndFeed([], []);
+                    return;
+                }
+                const currentBatch = Number(data.current_batch);
+                const sold = Number(data.tokens_sold);
                 document.getElementById("statActiveBatch").innerText = `Batch #${currentBatch}`;
-
-                const pct = Math.min(100, Math.max(1, (sold / PRESALE_CAP_VOIN) * 100));
+                const pct = Math.min(100, Math.max(0, (sold / PRESALE_CAP_VOIN) * 100));
                 document.getElementById("presaleProgressBar").style.width = `${pct}%`;
                 document.getElementById("presaleProgressLabel").innerText =
-                    `${sold.toLocaleString("en-US")} / ${PRESALE_CAP_VOIN.toLocaleString("en-US")} VOIN (${TOTAL_SUPPLY_VOIN.toLocaleString("en-US")} Total Supply)`;
-
-                const apiFeed = Array.isArray(data.recent_purchases) ? data.recent_purchases : null;
-                renderLiveRankAndFeed(history, apiFeed);
+                    `${sold.toLocaleString("en-US")} / ${PRESALE_CAP_VOIN.toLocaleString("en-US")} VOIN — verified BSC Testnet ledger`;
+                renderLiveRankAndFeed(getHistory(), getHistory());
             } catch (_) {
-                renderLiveRankAndFeed(history, null);
+                ledgerSourceStatus = "unverified";
+                document.getElementById("statActiveBatch").innerText = "Awaiting verified Testnet data";
+                document.getElementById("presaleProgressLabel").innerText = "Server ledger unavailable; no local history is used";
+                renderLiveRankAndFeed([], []);
             }
         }
 
+        async function restoreCustomerSession() {
+            try {
+                const res = await fetch(`${API_URL}/api/customer-auth/session`, { credentials: "include", headers: { "Accept": "application/json" } });
+                const data = await res.json();
+                if (res.ok && data.authenticated && data.account?.wallet_address) {
+                    localStorage.setItem(STORAGE_WALLET_KEY, data.account.wallet_address);
+                    await loadAuthoritativeHistory();
+                } else {
+                    authoritativeHistory = [];
+                    localStorage.removeItem(STORAGE_WALLET_KEY);
+                    localStorage.removeItem(STORAGE_PROVIDER_KEY);
+                    renderInvestorDashboard();
+                }
+            } catch (_) {
+                authoritativeHistory = [];
+                localStorage.removeItem(STORAGE_WALLET_KEY);
+                localStorage.removeItem(STORAGE_PROVIDER_KEY);
+                renderInvestorDashboard();
+            }
+        }
+
+        // Discard stale browser-only wallet labels; the HttpOnly server session restores identity.
+        localStorage.removeItem(STORAGE_WALLET_KEY);
+        localStorage.removeItem(STORAGE_PROVIDER_KEY);
         renderInvestorDashboard();
         refreshLiveData();
+        restoreCustomerSession();
     </script>
 </body>
 </html>

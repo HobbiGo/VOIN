@@ -1,5 +1,8 @@
 const VOIN_PRESALE_CONFIG = {
-  treasuryAddress: "0xAEb22359588A50e6F746004E66418Eb2c978dAA2",
+  environment: "testnet-only",
+  activeNetwork: "bscTestnet",
+  apiBaseUrl: "", // Set only to a dedicated Testnet backend URL; never point this branch at Production.
+  treasuryAddress: "",
   totalSupply: "260000000",
   totalPresaleVoinAllocation: "156000000",
   schedule: {

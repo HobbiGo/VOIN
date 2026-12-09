@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 DEFAULT_TREASURY_ADDRESS = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
+TESTNET_CHAIN_ID = 97
 DEFAULT_RPC_URL = os.getenv("BSC_RPC_URL", "https://data-seed-prebsc-1-s1.binance.org:8545/")
 
 # Jadwal presale: 1 Desember 2026 00:00:00 UTC s/d 31 Desember 2028 23:59:59 UTC
@@ -56,6 +57,9 @@ class VerificationResult:
     voin_amount_wei: Optional[int] = None
     batch_id: Optional[int] = None
     timestamp: Optional[int] = None
+    log_index: Optional[int] = None
+    presale_contract_address: Optional[str] = None
+    event_topic0: Optional[str] = None
     reason: str = ""
 
 
@@ -64,6 +68,10 @@ def normalize_address(addr: Optional[str]) -> str:
         return ""
     cleaned = addr.strip()
     if not cleaned.startswith("0x") or len(cleaned) != 42:
+        return ""
+    try:
+        int(cleaned[2:], 16)
+    except ValueError:
         return ""
     return cleaned.lower()
 
@@ -142,8 +150,8 @@ class BlockchainTransactionVerifier:
     @staticmethod
     def _decode_uint256_words(data_hex: str) -> List[int]:
         raw = data_hex[2:] if data_hex.startswith("0x") else data_hex
-        if len(raw) % 64 != 0:
-            raise ValueError("Invalid ABI data length")
+        if len(raw) != 256:
+            raise ValueError("Invalid TokensPurchased ABI data length")
         words: List[int] = []
         for i in range(0, len(raw), 64):
             words.append(int(raw[i : i + 64], 16))
@@ -151,12 +159,27 @@ class BlockchainTransactionVerifier:
 
     def _parse_tokens_purchased_log(self, log: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         topics = log.get("topics") or []
-        if len(topics) < 4:
+        if len(topics) != 4 or not isinstance(topics[0], str) or len(topics[0]) != 66:
+            return None
+        log_index_raw = log.get("logIndex")
+        if not isinstance(log_index_raw, str) or not log_index_raw.startswith("0x"):
+            return None
+        try:
+            log_index = int(log_index_raw, 16)
+            if log_index < 0:
+                return None
+        except ValueError:
             return None
 
-        if TOKENS_PURCHASED_TOPIC0:
-            if topics[0].lower() != TOKENS_PURCHASED_TOPIC0.lower():
-                return None
+        # Event identity is mandatory; never accept an arbitrary log with a similar layout.
+        if (
+            not isinstance(TOKENS_PURCHASED_TOPIC0, str)
+            or len(TOKENS_PURCHASED_TOPIC0) != 66
+            or not TOKENS_PURCHASED_TOPIC0.startswith("0x")
+            or any(ch not in "0123456789abcdefABCDEF" for ch in TOKENS_PURCHASED_TOPIC0[2:])
+            or topics[0].lower() != TOKENS_PURCHASED_TOPIC0.lower()
+        ):
+            return None
 
         buyer = self._decode_indexed_address(topics[1])
         payment_token = self._decode_indexed_address(topics[2])
@@ -174,6 +197,9 @@ class BlockchainTransactionVerifier:
             "usd_value_wei": words[1],
             "voin_amount_wei": words[2],
             "timestamp": words[3],
+            "log_index": log_index,
+            "presale_contract_address": normalize_address(log.get("address")),
+            "event_topic0": topics[0].lower(),
         }
 
     def verify_presale_transaction(
@@ -186,6 +212,18 @@ class BlockchainTransactionVerifier:
             return VerificationResult(valid=False, tx_hash=tx_hash, reason="Invalid tx_hash format")
 
         normalized_hash = tx_hash.strip().lower()
+
+        # Fail closed until a real Testnet contract and exact event topic are pinned.
+        if self.expected_chain_id != TESTNET_CHAIN_ID:
+            return VerificationResult(valid=False, tx_hash=normalized_hash, reason="Verifier is restricted to BSC Testnet (chain ID 97)")
+        if not self.presale_contract:
+            return VerificationResult(valid=False, tx_hash=normalized_hash, reason="Testnet presale contract address is not configured")
+        if (
+            not TOKENS_PURCHASED_TOPIC0
+            or len(TOKENS_PURCHASED_TOPIC0) != 66
+            or not TOKENS_PURCHASED_TOPIC0.startswith("0x")
+        ):
+            return VerificationResult(valid=False, tx_hash=normalized_hash, reason="Exact TokensPurchased event topic is not configured")
 
         try:
             chain_id = self.get_chain_id()
@@ -218,6 +256,11 @@ class BlockchainTransactionVerifier:
             block_num_hex = receipt.get("blockNumber", "0x0")
             block_number = int(block_num_hex, 16)
             block_ts = self.get_block_timestamp(block_num_hex)
+            if block_ts is None:
+                return VerificationResult(
+                    valid=False, tx_hash=normalized_hash, chain_id=chain_id,
+                    block_number=block_number, reason="Block timestamp could not be verified",
+                )
 
             if block_ts is not None:
                 if block_ts < PRESALE_START_TIMESTAMP:
@@ -240,16 +283,22 @@ class BlockchainTransactionVerifier:
                     )
 
             logs = receipt.get("logs") or []
-            parsed_event: Optional[Dict[str, Any]] = None
+            parsed_events: List[Dict[str, Any]] = []
             for log in logs:
                 log_addr = normalize_address(log.get("address"))
-                if self.presale_contract and log_addr != self.presale_contract:
+                if log_addr != self.presale_contract or log.get("removed") is True:
                     continue
                 candidate = self._parse_tokens_purchased_log(log)
                 if candidate is not None:
-                    parsed_event = candidate
-                    break
+                    parsed_events.append(candidate)
 
+            # This ingestion path intentionally supports exactly one purchase event per tx.
+            if len(parsed_events) > 1:
+                return VerificationResult(
+                    valid=False, tx_hash=normalized_hash, chain_id=chain_id,
+                    block_number=block_number, reason="Multiple purchase events in one transaction are not supported by this ledger path",
+                )
+            parsed_event = parsed_events[0] if parsed_events else None
             if not parsed_event:
                 return VerificationResult(
                     valid=False,
@@ -261,6 +310,12 @@ class BlockchainTransactionVerifier:
                 )
 
             buyer = parsed_event["buyer"]
+            if not buyer or not parsed_event["payment_token"]:
+                return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, reason="Invalid buyer or payment token in event")
+            if not 1 <= int(parsed_event["batch_id"]) <= TOTAL_BATCHES:
+                return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, reason="Batch ID is outside the supported range")
+            if parsed_event["amount_paid_raw"] <= 0 or parsed_event["voin_amount_wei"] <= 0:
+                return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, reason="Event contains a zero payment or token amount")
             if expected_buyer and normalize_address(expected_buyer) != buyer:
                 return VerificationResult(
                     valid=False,
@@ -305,7 +360,10 @@ class BlockchainTransactionVerifier:
                 usd_value_wei=usd_value_wei,
                 voin_amount_wei=parsed_event["voin_amount_wei"],
                 batch_id=parsed_event["batch_id"],
-                timestamp=parsed_event["timestamp"] or block_ts,
+                timestamp=block_ts,
+                log_index=parsed_event["log_index"],
+                presale_contract_address=parsed_event["presale_contract_address"],
+                event_topic0=parsed_event["event_topic0"],
                 reason="Verified on-chain",
             )
 
