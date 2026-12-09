@@ -1,0 +1,17 @@
+{
+  "name": "voin-smart-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VOIN Solidity contracts and BNB Smart Chain deployment tooling",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy:testnet": "hardhat run scripts/deploy-testnet.js --network bscTestnet"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@nomicfoundation/hardhat-network-helpers": "^1.0.12",
+    "dotenv": "^16.4.7",
+    "hardhat": "^2.22.17"
+  }
+}
