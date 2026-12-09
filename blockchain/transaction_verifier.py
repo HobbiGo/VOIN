@@ -169,6 +169,10 @@ class BlockchainTransactionVerifier:
             raise RuntimeError("Alamat Treasury pada storage kontrak tidak cocok dengan Treasury server.")
         return True
 
+    def _is_payment_token_allowed(self, payment_token: str) -> bool:
+        # Empty or malformed configuration intentionally rejects every token.
+        return normalize_address(payment_token) in self.allowed_payment_tokens
+
     def _verify_payment_transfer(
         self,
         tx: Dict[str, Any],
@@ -321,7 +325,7 @@ class BlockchainTransactionVerifier:
             self._verify_payment_transfer(
                 tx, receipt, buyer, payment_token, parsed_event["amount_paid_raw"]
             )
-            if payment_token not in self.allowed_payment_tokens:
+            if not self._is_payment_token_allowed(payment_token):
                 return VerificationResult(valid=False, tx_hash=normalized_hash, chain_id=chain_id, block_number=block_number, buyer=buyer, payment_token=payment_token, reason="Payment token tidak diizinkan atau allowlist belum dikonfigurasi")
             usd_value_wei = parsed_event["usd_value_wei"]
             voin_amount_wei = parsed_event["voin_amount_wei"]
