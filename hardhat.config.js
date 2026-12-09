@@ -13,22 +13,18 @@ module.exports = {
   solidity: {
     version: "0.8.20",
     settings: {
-      optimizer: {
-        enabled: true,
-        runs: 200,
-      },
+      optimizer: { enabled: true, runs: 200 },
     },
   },
   paths: {
-    sources: "./contracts",
-    tests: "./test",
+    // Kontrak Solidity saat ini memang berada di root repository.
+    sources: "./",
+    tests: "./tests",
     cache: "./cache",
     artifacts: "./artifacts",
   },
   networks: {
-    hardhat: {
-      chainId: 31337,
-    },
+    hardhat: { chainId: 31337 },
     bscTestnet: {
       url: BSC_TESTNET_RPC,
       chainId: 97,
@@ -41,9 +37,6 @@ module.exports = {
     },
   },
   etherscan: {
-    apiKey: {
-      bsc: BSCSCAN_API_KEY,
-      bscTestnet: BSCSCAN_API_KEY,
-    },
+    apiKey: { bsc: BSCSCAN_API_KEY, bscTestnet: BSCSCAN_API_KEY },
   },
 };
