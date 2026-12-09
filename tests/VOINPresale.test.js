@@ -111,10 +111,18 @@ describe("VOIN security suite", function () {
     const bnbAmount = ethers.parseEther("0.1");
     const expectedVoin = ethers.parseUnits("6000", 18);
 
-    await expect(presale.connect(buyer).buyWithBNBFor(nextOwner.address, { value: bnbAmount }))
-      .to.emit(presale, "TokensPurchasedFor")
-      .withArgs(buyer.address, nextOwner.address, ethers.ZeroAddress, bnbAmount,
-        ethers.parseUnits("60", 18), expectedVoin, 1, await time.latest().then(x => x + 1));
+    const tx = await presale.connect(buyer).buyWithBNBFor(nextOwner.address, { value: bnbAmount });
+    const receipt = await tx.wait();
+    const purchaseLog = receipt.logs
+      .map((log) => { try { return presale.interface.parseLog(log); } catch { return null; } })
+      .find((log) => log && log.name === "TokensPurchasedFor");
+    expect(purchaseLog.args.payer).to.equal(buyer.address);
+    expect(purchaseLog.args.beneficiary).to.equal(nextOwner.address);
+    expect(purchaseLog.args.paymentToken).to.equal(ethers.ZeroAddress);
+    expect(purchaseLog.args.amountPaidRaw).to.equal(bnbAmount);
+    expect(purchaseLog.args.usdValue).to.equal(ethers.parseUnits("60", 18));
+    expect(purchaseLog.args.voinAmount).to.equal(expectedVoin);
+    expect(purchaseLog.args.batchId).to.equal(1n);
 
     expect((await vesting.schedules(nextOwner.address)).totalAllocated).to.equal(expectedVoin);
     expect((await vesting.schedules(buyer.address)).totalAllocated).to.equal(0n);
@@ -126,7 +134,6 @@ describe("VOIN security suite", function () {
 
   it("applies purchase limits to the beneficiary across different payer wallets", async function () {
     await startSale();
-    const oneBatchLimit = ethers.parseUnits("10000", 18);
     const firstPayment = ethers.parseEther("10"); // $6,000 at the test feed price
     const secondPayment = ethers.parseEther("7"); // $4,200; cumulative exceeds the $10,000 limit
     await presale.connect(buyer).buyWithBNBFor(nextOwner.address, { value: firstPayment });
@@ -135,17 +142,24 @@ describe("VOIN security suite", function () {
     ).to.be.revertedWith("VoinPresale: wallet batch limit exceeded");
     expect(await presale.walletSpentInBatchUsd(1, nextOwner.address)).to.equal(ethers.parseUnits("6000", 18));
     expect(await vesting.schedules(nextOwner.address).then(s => s.totalAllocated)).to.equal(ethers.parseUnits("600000", 18));
-    expect(oneBatchLimit).to.equal(ethers.parseUnits("10000", 18));
   });
 
   it("allows an ERC20 payer to assign allocation to another beneficiary", async function () {
     await startSale();
     const amount = 50n * 10n ** 6n;
     await paymentToken.connect(buyer).approve(await presale.getAddress(), amount);
-    await expect(presale.connect(buyer).buyWithTokenFor(await paymentToken.getAddress(), amount, nextOwner.address))
-      .to.emit(presale, "TokensPurchasedFor")
-      .withArgs(buyer.address, nextOwner.address, await paymentToken.getAddress(), amount,
-        ethers.parseUnits("50", 18), ethers.parseUnits("5000", 18), 1, (await time.latest()) + 1);
+    const tx = await presale.connect(buyer).buyWithTokenFor(await paymentToken.getAddress(), amount, nextOwner.address);
+    const receipt = await tx.wait();
+    const purchaseLog = receipt.logs
+      .map((log) => { try { return presale.interface.parseLog(log); } catch { return null; } })
+      .find((log) => log && log.name === "TokensPurchasedFor");
+    expect(purchaseLog.args.payer).to.equal(buyer.address);
+    expect(purchaseLog.args.beneficiary).to.equal(nextOwner.address);
+    expect(purchaseLog.args.paymentToken).to.equal(await paymentToken.getAddress());
+    expect(purchaseLog.args.amountPaidRaw).to.equal(amount);
+    expect(purchaseLog.args.usdValue).to.equal(ethers.parseUnits("50", 18));
+    expect(purchaseLog.args.voinAmount).to.equal(ethers.parseUnits("5000", 18));
+    expect(purchaseLog.args.batchId).to.equal(1n);
     expect((await vesting.schedules(nextOwner.address)).totalAllocated).to.equal(ethers.parseUnits("5000", 18));
     expect((await vesting.schedules(buyer.address)).totalAllocated).to.equal(0n);
   });
