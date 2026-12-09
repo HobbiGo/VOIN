@@ -175,7 +175,7 @@ def test_rate_limit_endpoint(api, headers):
         "/api/security/rate-limit",
         headers=headers,
         query={
-            "wallet_address": "0x1234567890"
+            "wallet_address": "0x1234567890abcdef1234567890abcdef12345678"
         }
     )
 
