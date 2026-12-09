@@ -7,7 +7,7 @@ import threading
 import requests
 from eth_account import Account
 from eth_account.messages import encode_defunct
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, make_response, request, send_from_directory
 from flask_cors import CORS
 
 from presale_contract import PresaleService
@@ -19,6 +19,7 @@ from voin import (
     canonical_block_message,
 )
 from blockchain.transaction_verifier import BlockchainTransactionVerifier
+from wallet.investor_portal import InvestorWalletPortal
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 API_TOKEN = (os.getenv("API_TOKEN") or "").strip()
@@ -111,6 +112,29 @@ presale_service = PresaleService(
     state_file=os.path.join(BASE_DIR, "presale_state.json"),
     require_tx_hash=True,
 )
+
+# Investor wallet sessions are server-side and independent per browser/device.
+# If the public domain is not configured, wallet-auth endpoints fail closed with 503.
+VOIN_PUBLIC_DOMAIN = (os.getenv("VOIN_PUBLIC_DOMAIN") or "").strip()
+investor_portal = (
+    InvestorWalletPortal(DB_PATH, chain_id=MAINNET_CHAIN_ID, domain=VOIN_PUBLIC_DOMAIN)
+    if VOIN_PUBLIC_DOMAIN else None
+)
+INVESTOR_SESSION_COOKIE = "voin_investor_session"
+INVESTOR_COOKIE_SECURE = (os.getenv("INVESTOR_COOKIE_SECURE", "true").lower() == "true")
+
+def _investor_wallet_from_session():
+    if investor_portal is None:
+        return None
+    return investor_portal.get_session_wallet(request.cookies.get(INVESTOR_SESSION_COOKIE, ""))
+
+def _wei_to_decimal_string(value: int, decimals: int = 18) -> str:
+    value = int(value)
+    scale = 10 ** decimals
+    whole, fraction = divmod(value, scale)
+    if fraction == 0:
+        return str(whole)
+    return f"{whole}.{str(fraction).rjust(decimals, '0').rstrip('0')}"
 
 if not SKIP_ONCHAIN_VERIFICATION and not verifier.presale_contract:
     print("[WARNING] VOIN_PRESALE_CONTRACT belum diset. Verifikasi on-chain akan gagal!")
@@ -245,6 +269,94 @@ def buy_presale():
                 store.conn.rollback()
                 return jsonify({"status": "error", "reason": "Gagal menyimpan ledger transaksi."}), 500
         return jsonify(result), status_code
+
+
+# ---------- INVESTOR WALLET & DASHBOARD SYNC API ----------
+@app.route("/api/wallet/challenge", methods=["POST"])
+def create_investor_wallet_challenge():
+    if investor_portal is None:
+        return jsonify({"status": "error", "reason": "Investor wallet authentication is not configured."}), 503
+    body = request.get_json(silent=True) or {}
+    try:
+        challenge = investor_portal.create_challenge(body.get("wallet_address", ""))
+        return jsonify({"status": "ok", **challenge})
+    except (TypeError, ValueError) as exc:
+        return jsonify({"status": "error", "reason": str(exc)}), 400
+
+
+@app.route("/api/wallet/verify", methods=["POST"])
+def verify_investor_wallet_challenge():
+    if investor_portal is None:
+        return jsonify({"status": "error", "reason": "Investor wallet authentication is not configured."}), 503
+    body = request.get_json(silent=True) or {}
+    try:
+        token, wallet = investor_portal.verify_challenge(
+            body.get("wallet_address", ""), body.get("nonce", ""), body.get("signature", "")
+        )
+        response = make_response(jsonify({"status": "ok", "wallet_address": wallet, "chain_id": MAINNET_CHAIN_ID}))
+        response.set_cookie(
+            INVESTOR_SESSION_COOKIE, token, max_age=investor_portal.session_ttl_seconds,
+            httponly=True, secure=INVESTOR_COOKIE_SECURE, samesite="Strict", path="/"
+        )
+        return response
+    except (TypeError, ValueError) as exc:
+        return jsonify({"status": "error", "reason": str(exc)}), 401
+
+
+@app.route("/api/wallet/session", methods=["GET"])
+def get_investor_wallet_session():
+    wallet = _investor_wallet_from_session()
+    if not wallet:
+        return jsonify({"authenticated": False, "chain_id": MAINNET_CHAIN_ID}), 401
+    return jsonify({"authenticated": True, "wallet_address": wallet, "chain_id": MAINNET_CHAIN_ID})
+
+
+@app.route("/api/wallet/logout", methods=["POST"])
+def logout_investor_wallet():
+    token = request.cookies.get(INVESTOR_SESSION_COOKIE, "")
+    if investor_portal is not None:
+        investor_portal.revoke_session(token)
+    response = make_response(jsonify({"status": "ok", "authenticated": False}))
+    response.delete_cookie(INVESTOR_SESSION_COOKIE, path="/", secure=INVESTOR_COOKIE_SECURE,
+                           httponly=True, samesite="Strict")
+    return response
+
+
+@app.route("/api/wallet/logout-all", methods=["POST"])
+def logout_all_investor_wallet_sessions():
+    wallet = _investor_wallet_from_session()
+    if not wallet:
+        return jsonify({"status": "error", "reason": "Authentication required."}), 401
+    revoked = investor_portal.revoke_all_wallet_sessions(wallet)
+    response = make_response(jsonify({"status": "ok", "revoked_sessions": revoked}))
+    response.delete_cookie(INVESTOR_SESSION_COOKIE, path="/", secure=INVESTOR_COOKIE_SECURE,
+                           httponly=True, samesite="Strict")
+    return response
+
+
+@app.route("/api/investor/summary", methods=["GET"])
+def get_investor_dashboard_summary():
+    wallet = _investor_wallet_from_session()
+    if not wallet:
+        return jsonify({"status": "error", "reason": "Authentication required."}), 401
+    try:
+        purchases = investor_portal.get_verified_purchases(wallet, limit=100)
+        total_usd_wei = sum(int(item["usd_value_wei"]) for item in purchases)
+        total_voin_wei = sum(int(item["voin_amount_wei"]) for item in purchases)
+        return jsonify({
+            "status": "ok",
+            "wallet_address": wallet,
+            "chain_id": MAINNET_CHAIN_ID,
+            "purchase_count": len(purchases),
+            "total_usd_wei": str(total_usd_wei),
+            "total_voin_wei": str(total_voin_wei),
+            "total_usd": _wei_to_decimal_string(total_usd_wei),
+            "total_voin": _wei_to_decimal_string(total_voin_wei),
+            "purchases": purchases,
+        })
+    except Exception:
+        app.logger.exception("Failed to load investor dashboard summary")
+        return jsonify({"status": "error", "reason": "Investor data temporarily unavailable."}), 500
 
 
 # ---------- BLOCKCHAIN L1 API ----------
