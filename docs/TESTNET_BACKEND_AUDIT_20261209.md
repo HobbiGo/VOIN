@@ -69,3 +69,30 @@ The following cannot be confirmed from repository source alone and must be check
 - Neon project/branch identity and whether it is an isolated test database.
 - Actual PostgreSQL schema/functions installed.
 - Runtime RPC chain ID and deployed Testnet contract bytecode/address.
+
+
+## Implementation status — isolated branch
+
+- `_is_authorized()` fails closed when `API_TOKEN` is absent.
+- Global CORS is replaced by an exact `API_CORS_ALLOWED_ORIGINS` allowlist; an empty list does not enable cross-origin access. Wallet-auth Origin checks use the same allowlist (with the legacy variable as fallback).
+- `CUSTOMER_CENTER_DATABASE_URL` is the canonical Neon variable; `VOIN_CUSTOMER_DATABASE_URL` remains a compatibility fallback.
+- Node startup rejects a non-97 expected chain ID and a known BSC Mainnet RPC URL. No checked-in Mainnet contract fallback is used.
+- `presale_contract.py` fails closed unless chain ID 97, a configured contract address, and the exact event topic are present. It checks contract source, event topic/layout, log index, buyer, batch range, nonzero amounts, receipt status, and block timestamp.
+- Migration `002_testnet_auth_and_investor_ledger.sql` defines the wallet-auth challenge/session lifecycle and the append-only Testnet ledger.
+- Authenticated endpoints expose ledger-backed investor history and aggregate stats. A separate Testnet-only endpoint can verify an already-existing transaction hash against the authenticated wallet before recording its verified event. It does not initiate a transaction or accept payment.
+- The dashboard uses signed wallet authentication, checks the browser wallet is on chain ID 97, and reads history from the server ledger. Browser local storage is not treated as investor evidence.
+- `/api/buy` remains disabled.
+
+## Automated validation
+
+GitHub Actions runs for the hardening branch have completed successfully through commit `f58faabc93d0119ae4d3ad200f96feda595133d6` (run 875). Later edits added stricter event parsing, a verified-event ledger ingestion route, Testnet wallet-network enforcement, and an explicit dashboard API base URL setting; their Actions runs are in progress and must pass before this branch is considered code-validated.
+
+## Remaining blockers before runtime integration
+
+- No Neon database has been inspected or migrated. The operator must first confirm a dedicated Testnet Neon project/branch and run migrations 001 and 002 there.
+- `VOIN_PRESALE_CONTRACT` and `VOIN_TOKENS_PURCHASED_TOPIC0` must be set from the actual deployed Testnet contract and its verified ABI. The checked-in Testnet contract address remains blank by design.
+- `BSC_RPC_URL` and `EXPECTED_CHAIN_ID=97` must be configured in the dedicated Testnet backend.
+- `API_CORS_ALLOWED_ORIGINS` must contain the exact dashboard preview origin. `contract_config.js` has `apiBaseUrl` intentionally blank until a dedicated Testnet backend exists. Do not point it at the Render service currently labelled Production.
+- No Render deploy, Neon migration, wallet login against a live DB, RPC receipt lookup, or Testnet smoke test has been performed.
+
+The branch and draft PR are not deployment approval. Keep the PR in draft and do not merge until runtime environment identity and all integration checks are verified.
