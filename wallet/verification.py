@@ -120,7 +120,7 @@ class VOINWalletVerification:
         return message
 
     def verify_signature(self, wallet_address: str, signature: str) -> bool:
-        if not isinstance(wallet_address, str) or not Account.is_address(wallet_address):
+        if not isinstance(wallet_address, str) or not Web3.is_address(wallet_address):
             return False
         if not isinstance(signature, str) or not signature.strip():
             return False
