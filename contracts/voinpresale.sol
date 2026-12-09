@@ -204,7 +204,7 @@ contract VoinPresale {
     function _usdValue(uint256 amount, uint8 assetDecimals, PaymentFeed memory feed)
         internal view returns (uint256)
     {
-        (, int256 answer, , uint256 updatedAt, uint80 answeredInRound) = IPriceFeed(feed.feed).latestRoundData();
+        (uint80 roundId, int256 answer, , uint256 updatedAt, uint80 answeredInRound) = IPriceFeed(feed.feed).latestRoundData();
         require(answer > 0, "VoinPresale: invalid oracle answer");
         require(updatedAt != 0 && updatedAt <= block.timestamp, "VoinPresale: invalid oracle timestamp");
         require(block.timestamp - updatedAt <= feed.maxAge, "VoinPresale: stale oracle price");
