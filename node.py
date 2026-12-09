@@ -25,26 +25,13 @@ API_TOKEN = (os.getenv("API_TOKEN") or "").strip()
 DB_PATH = os.getenv("VOIN_DB_PATH", os.path.join(BASE_DIR, "voin.db"))
 SKIP_ONCHAIN_VERIFICATION = os.getenv("SKIP_ONCHAIN_VERIFICATION", "false").lower() == "true"
 
-MAINNET_RPC_URL = "https://bsc-dataseed.binance.org/"
-MAINNET_CHAIN_ID = 56
-DEFAULT_TREASURY = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
+from blockchain.network_config import resolve_network_config
 
-
-def _load_deployed_mainnet_fallback() -> dict:
-    for fname in ("deployed_voin_mainnet.json", "deployed_voin_addresses.json"):
-        fpath = os.path.join(BASE_DIR, fname)
-        if os.path.isfile(fpath):
-            try:
-                with open(fpath, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if isinstance(data, dict):
-                    return data
-            except Exception:
-                pass
-    return {}
-
-
-_DEPLOYED_FALLBACK = _load_deployed_mainnet_fallback()
+# No implicit Mainnet selection or deployed-address fallback.
+try:
+    NETWORK_CONFIG = resolve_network_config(os.environ)
+except ValueError:
+    NETWORK_CONFIG = None
 
 
 # ============================================================
@@ -82,18 +69,11 @@ chain = VoinChain(genesis_data=genesis_data, difficulty=1, store=store)
 PEERS = set()
 LOCK = threading.Lock()
 
-expected_chain_id_raw = (os.getenv("EXPECTED_CHAIN_ID") or str(MAINNET_CHAIN_ID)).strip()
-expected_chain_id = int(expected_chain_id_raw) if expected_chain_id_raw else None
+expected_chain_id = NETWORK_CONFIG.chain_id if NETWORK_CONFIG else None
 
-presale_contract_addr = (
-    os.getenv("VOIN_PRESALE_CONTRACT")
-    or _DEPLOYED_FALLBACK.get("VOIN_PRESALE_CONTRACT")
-    or _DEPLOYED_FALLBACK.get("voinPresale")
-    or ""
-).strip()
-
-rpc_url = (os.getenv("BSC_RPC_URL") or MAINNET_RPC_URL).strip()
-treasury_addr = (os.getenv("TREASURY_ADDRESS") or DEFAULT_TREASURY).strip()
+presale_contract_addr = (os.getenv("VOIN_PRESALE_CONTRACT") or "").strip()
+rpc_url = NETWORK_CONFIG.rpc_url if NETWORK_CONFIG else ""
+treasury_addr = (os.getenv("TREASURY_ADDRESS") or "").strip()
 
 # Do not instantiate the strict verifier with missing event/DB callbacks.
 # Presale purchases remain disabled until all required on-chain settings and
