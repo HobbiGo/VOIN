@@ -137,6 +137,46 @@
             <!-- CONTENT -->
             <div class="lg:col-span-9 space-y-6">
 
+                <!-- COMPANY / INVESTOR WALLET LINKAGE -->
+                <section class="glass-panel rounded-3xl p-5 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                        <div>
+                            <p class="text-[10px] uppercase tracking-[0.22em] text-purple-300 font-bold">VOIN WALLET CONNECTION</p>
+                            <h2 class="font-display text-lg sm:text-xl font-extrabold text-white mt-1">Company &amp; Investor Wallets</h2>
+                            <p class="text-xs text-slate-400 mt-1">Separate wallet identities. The company receiving address is read-only; investors connect their own wallet below.</p>
+                        </div>
+                        <span class="text-[10px] px-3 py-1.5 rounded-full border border-cyan-400/30 bg-cyan-950/30 text-cyan-200">BSC • Chain ID 56</span>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="glass-tile rounded-2xl p-4 border border-purple-400/30 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+                                    <h3 class="text-sm font-bold text-white">VOIN Company / Founder Wallet</h3>
+                                </div>
+                                <span id="companyWalletStatus" class="text-[10px] rounded-full px-2 py-1 bg-amber-500/15 border border-amber-400/30 text-amber-200">Loading</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-2">Official presale receiving address • configured by server</p>
+                            <p id="companyWalletAddress" class="font-mono text-xs sm:text-sm text-purple-200 break-all rounded-xl bg-[#070b1f]/80 border border-purple-400/20 p-3 mt-3">Loading company wallet…</p>
+                            <p class="text-[11px] text-slate-400 mt-2">Read-only. This dashboard never requests the company wallet's private key or connection approval.</p>
+                        </div>
+                        <div class="glass-tile rounded-2xl p-4 border border-cyan-400/30 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                                    <h3 class="text-sm font-bold text-white">Investor / Customer Wallet</h3>
+                                </div>
+                                <span id="investorWalletLinkStatus" class="text-[10px] rounded-full px-2 py-1 bg-amber-500/15 border border-amber-400/30 text-amber-200">Not connected</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-2">Connect the wallet you personally control</p>
+                            <p id="investorWalletLinkAddress" class="font-mono text-xs sm:text-sm text-cyan-200 break-all rounded-xl bg-[#070b1f]/80 border border-cyan-400/20 p-3 mt-3">No investor wallet connected</p>
+                            <button type="button" onclick="openWalletModal()" class="w-full btn-primary-voin py-2.5 rounded-xl text-xs font-bold text-white mt-3">Connect Investor Wallet</button>
+                            <p class="text-[11px] text-slate-400 mt-2">Connection requires approval from your wallet provider. No manual address entry.</p>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-3">The two addresses are displayed separately for identification. This screen does not transfer funds or link private keys.</p>
+                </section>
+
                 <!-- Investor Account Banner -->
                 <section class="glass-panel rounded-3xl p-6">
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -158,7 +198,7 @@
 
                         <div class="flex flex-wrap items-center gap-2.5">
                             <button type="button" onclick="openWalletModal()" class="btn-primary-voin px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer">
-                                Enter &amp; Connect Investor Wallet
+                                Connect Investor Wallet
                             </button>
                             <button type="button" onclick="showFinalResultSummary()" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-emerald-400/50 bg-emerald-950/45 hover:border-emerald-300 text-emerald-200 transition cursor-pointer">
                                 Final Result Summary
@@ -325,53 +365,9 @@
         <div class="glass-panel max-w-md w-full rounded-3xl p-6 relative max-h-[90vh] overflow-y-auto">
             <button type="button" onclick="closeWalletModal()" class="absolute top-4 right-4 text-slate-300 hover:text-white text-xl cursor-pointer">&times;</button>
             <h3 class="font-display text-lg sm:text-xl font-bold text-white">Investor Wallet Connection</h3>
-            <p id="selectedProviderHint" class="text-xs sm:text-sm text-slate-300 mt-1 mb-4">
-                Enter your investor wallet address first, then click <strong>2. Connect Investor Wallet</strong> to link your account.
-            </p>
-
-            <div class="glass-tile rounded-2xl p-4 mb-4 space-y-3 border border-cyan-400/35">
-                <div class="flex items-center justify-between gap-2">
-                    <label for="modalWalletInput" class="block text-xs font-semibold text-cyan-200">
-                        1. Investor Wallet Address
-                    </label>
-                    <button type="button" onclick="detectBrowserInvestorWallet()" class="text-xs text-purple-300 hover:underline font-semibold cursor-pointer">
-                        Detect Browser Wallet
-                    </button>
-                </div>
-                <input type="text" id="modalWalletInput" placeholder="Enter your investor wallet (0x...)" class="w-full bg-[#070b1f] border border-slate-600/80 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400">
-                <button type="button" onclick="connectInvestorWalletFinal()" class="w-full btn-primary-voin py-3 rounded-xl text-xs sm:text-sm font-bold text-white cursor-pointer">
-                    2. Connect Investor Wallet
-                </button>
-            </div>
-
-            <div class="border-t border-purple-500/20 pt-4">
-                <p class="text-xs font-display uppercase tracking-wider text-purple-300 mb-2.5">
-                    Available Common Wallets
-                </p>
-                <div class="grid grid-cols-2 gap-2 text-xs sm:text-sm">
-                    <button type="button" onclick="selectCommonWallet('MetaMask')" class="glass-tile p-3 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                        <span>MetaMask</span><span class="text-cyan-300">Select</span>
-                    </button>
-                    <button type="button" onclick="selectCommonWallet('Trust Wallet')" class="glass-tile p-3 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                        <span>Trust Wallet</span><span class="text-cyan-300">Select</span>
-                    </button>
-                    <button type="button" onclick="selectCommonWallet('Coinbase Wallet')" class="glass-tile p-3 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                        <span>Coinbase Wallet</span><span class="text-cyan-300">Select</span>
-                    </button>
-                    <button type="button" onclick="selectCommonWallet('WalletConnect')" class="glass-tile p-3 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                        <span>WalletConnect</span><span class="text-cyan-300">Select</span>
-                    </button>
-                    <button type="button" onclick="selectCommonWallet('Rabby Wallet')" class="glass-tile p-3 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                        <span>Rabby Wallet</span><span class="text-cyan-300">Select</span>
-                    </button>
-                    <button type="button" onclick="selectCommonWallet('OKX Wallet')" class="glass-tile p-3 rounded-xl flex items-center justify-between font-medium cursor-pointer">
-                        <span>OKX Wallet</span><span class="text-cyan-300">Select</span>
-                    </button>
-                    <button type="button" onclick="selectCommonWallet('Bitget Wallet')" class="glass-tile p-3 rounded-xl flex items-center justify-between font-medium cursor-pointer col-span-2">
-                        <span>Bitget Wallet</span><span class="text-cyan-300">Select Wallet</span>
-                    </button>
-                </div>
-            </div>
+            <p id="selectedProviderHint" class="text-xs sm:text-sm text-slate-300 mt-1 mb-4">Connect the customer wallet that you control. The wallet app must approve the connection; entering an address is not supported.</p>
+            <button type="button" onclick="connectInvestorWallet()" class="w-full btn-primary-voin py-3 rounded-xl text-xs sm:text-sm font-bold text-white cursor-pointer">Connect Browser Wallet</button>
+            <p class="text-xs text-slate-400 mt-3">On mobile, open this page inside your wallet app browser. A normal browser without an injected wallet provider cannot connect.</p>
         </div>
     </div>
 
@@ -380,7 +376,6 @@
         const CONFIGURED_API_URL = "";
         const API_URL = (CONFIGURED_API_URL || window.location.origin).replace(/\/+$/, "");
 
-        const RECEIVING_WALLET_ADDRESS = VOIN_CFG?.treasuryAddress || "0xAEb22359588A50e6F746004E66418Eb2c978dAA2";
         const MIN_PURCHASE_USD = VOIN_CFG?.limitsUsd?.minPurchaseUsd ? Number(VOIN_CFG.limitsUsd.minPurchaseUsd) : 25;
 
         const PRESALE_CAP_VOIN = VOIN_CFG?.limitsUsd?.totalPresaleVoinAllocation
@@ -393,7 +388,7 @@
         const STORAGE_HISTORY_KEY = "voin_wallet_history";
         const STORAGE_INVESTOR_NAME_KEY = "voin_investor_name";
 
-        let selectedCommonWalletName = "";
+        let connectedWalletProvider = null;
 
         const swalTheme = {
             background: "#0c122e",
@@ -436,17 +431,17 @@
             return history.filter((h) => (h.wallet || "").toLowerCase() === wallet.toLowerCase());
         }
 
+        function getInjectedWalletProvider() {
+            const injected = window.ethereum;
+            if (injected && typeof injected.request === "function") return injected;
+            const providers = injected && Array.isArray(injected.providers) ? injected.providers : [];
+            return providers.find((item) => item && typeof item.request === "function") || null;
+        }
+
         function openWalletModal() {
             const modal = document.getElementById("walletModal");
-            const savedAddr = (localStorage.getItem(STORAGE_WALLET_KEY) || "").trim();
-            const inputEl = document.getElementById("modalWalletInput");
-            if (inputEl) inputEl.value = savedAddr;
-            selectedCommonWalletName = localStorage.getItem(STORAGE_PROVIDER_KEY) || "";
-            document.getElementById("selectedProviderHint").innerHTML =
-                `Enter your investor wallet address (<code>0x...</code>) first, then click <strong>2. Connect Investor Wallet</strong> to link your account.`;
             modal.classList.remove("hidden");
             modal.classList.add("flex");
-            setTimeout(() => inputEl?.focus(), 50);
         }
 
         function closeWalletModal() {
@@ -455,102 +450,31 @@
             modal.classList.remove("flex");
         }
 
-        async function selectCommonWallet(walletName) {
-            selectedCommonWalletName = walletName;
-            const inputEl = document.getElementById("modalWalletInput");
-            document.getElementById("selectedProviderHint").innerHTML =
-                `Selected Wallet: <strong style="color:#67e8f9;">${walletName}</strong>. Enter or confirm your investor wallet address above, then click <strong>2. Connect Investor Wallet</strong>.`;
-
-            if (window.ethereum && typeof window.ethereum.request === "function") {
-                try {
-                    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-                    if (accounts && accounts[0] && isValidEvmWallet(accounts[0])) {
-                        const cleanAddr = accounts[0].trim();
-                        if (inputEl) inputEl.value = cleanAddr;
-                        localStorage.setItem(STORAGE_WALLET_KEY, cleanAddr);
-                        localStorage.setItem(STORAGE_PROVIDER_KEY, walletName);
-                        closeWalletModal();
-                        renderInvestorDashboard();
-                        Swal.fire({
-                            ...swalTheme,
-                            title: "Investor Wallet Connected",
-                            html: `<p style="font-size:14px;color:#cbd5e1;">Wallet: <strong style="color:#c084fc;">${walletName}</strong><br>Address: <strong style="color:#67e8f9;">${cleanAddr}</strong></p>`,
-                            icon: "success"
-                        });
-                        return;
-                    }
-                } catch (err) {
-                    console.warn(`${walletName} connection skipped/cancelled:`, err);
-                }
-            }
-
-            inputEl?.focus();
-        }
-
-        async function detectBrowserInvestorWallet() {
-            if (!window.ethereum || typeof window.ethereum.request !== "function") {
-                Swal.fire({
-                    ...swalTheme,
-                    title: "Browser Wallet Not Detected",
-                    text: "Please enter your investor wallet address (0x...) manually in the field above.",
-                    icon: "info"
-                });
+        async function connectInvestorWallet() {
+            const provider = getInjectedWalletProvider();
+            if (!provider) {
+                await Swal.fire({ ...swalTheme, title: "Wallet Provider Not Detected", text: "Open this page inside your MetaMask, Trust Wallet, Coinbase Wallet or another compatible wallet app browser. A typed address cannot connect a wallet.", icon: "info" });
                 return;
             }
             try {
-                const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-                if (accounts && accounts[0] && isValidEvmWallet(accounts[0])) {
-                    const cleanAddr = accounts[0].trim();
-                    document.getElementById("modalWalletInput").value = cleanAddr;
-                    Swal.fire({
-                        ...swalTheme,
-                        title: "Wallet Detected",
-                        text: `Detected ${cleanAddr}. Click "2. Connect Investor Wallet" to connect.`,
-                        icon: "success"
-                    });
-                } else {
-                    Swal.fire({
-                        ...swalTheme,
-                        title: "Invalid Address",
-                        text: "Detected wallet address is not a valid EVM (0x...) address.",
-                        icon: "error"
-                    });
-                }
+                const accounts = await provider.request({ method: "eth_requestAccounts" });
+                const addr = Array.isArray(accounts) ? accounts[0] : "";
+                if (!isValidEvmWallet(addr)) throw new Error("Wallet provider returned no valid account.");
+                connectedWalletProvider = provider;
+                localStorage.setItem(STORAGE_WALLET_KEY, addr);
+                localStorage.setItem(STORAGE_PROVIDER_KEY, "Injected wallet");
+                closeWalletModal();
+                renderInvestorDashboard();
+                await Swal.fire({ ...swalTheme, title: "Investor Wallet Connected", html: `<p style="font-size:14px;color:#cbd5e1;">Customer wallet: <strong style="color:#67e8f9;">${addr}</strong></p>`, icon: "success" });
             } catch (err) {
-                console.warn("Wallet detection cancelled:", err);
+                await Swal.fire({ ...swalTheme, title: "Connection Not Completed", text: err && err.code === 4001 ? "The wallet connection request was rejected." : (err.message || "Could not connect to the wallet provider."), icon: "warning" });
             }
-        }
-
-        function connectInvestorWalletFinal() {
-            const addr = (document.getElementById("modalWalletInput").value || "").trim();
-            if (!isValidEvmWallet(addr)) {
-                Swal.fire({
-                    ...swalTheme,
-                    title: "Invalid Investor Wallet",
-                    html: `<p style="font-size:14px;color:#cbd5e1;">Please enter a valid EVM wallet address starting with <strong style="color:#67e8f9;">0x</strong> followed by 40 hex characters.</p>`,
-                    icon: "error"
-                });
-                return;
-            }
-
-            const providerLabel = selectedCommonWalletName || "Investor Wallet";
-            localStorage.setItem(STORAGE_WALLET_KEY, addr);
-            localStorage.setItem(STORAGE_PROVIDER_KEY, providerLabel);
-            closeWalletModal();
-            renderInvestorDashboard();
-
-            Swal.fire({
-                ...swalTheme,
-                title: "Investor Wallet Connected",
-                html: `<p style="font-size:14px;color:#cbd5e1;">Wallet: <strong style="color:#c084fc;">${providerLabel}</strong><br>Address: <strong style="color:#67e8f9;">${addr}</strong></p>`,
-                icon: "success"
-            });
         }
 
         function disconnectWallet() {
             localStorage.removeItem(STORAGE_WALLET_KEY);
             localStorage.removeItem(STORAGE_PROVIDER_KEY);
-            selectedCommonWalletName = "";
+            connectedWalletProvider = null;
             renderInvestorDashboard();
             Swal.fire({
                 ...swalTheme,
@@ -588,8 +512,8 @@
                 title: "Final Investor Conversion Result",
                 html: `
                     <div style="text-align:left;font-size:14px;line-height:1.75;color:#e2e8f0;">
-                        <p><strong>Investor Wallet:</strong> <span style="color:#67e8f9;">${wallet}</span></p>
-                        <p><strong>Treasury Account:</strong> <span style="color:#c084fc;font-size:12px;">${RECEIVING_WALLET_ADDRESS}</span></p>
+                        <p><strong>Customer Wallet:</strong> <span style="color:#67e8f9;">${wallet}</span></p>
+                        <p><strong>Treasury Recipient:</strong> Configured and verified separately by the VOIN server.</p>
                         <p><strong>Total Purchases:</strong> ${entries.length} transaction(s)</p>
                         <p><strong>Total Paid (USD):</strong> <strong style="color:#ffffff;">$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></p>
                         <p><strong>Final Converted VOIN:</strong> <strong style="color:#34d399;">${totalVoin.toLocaleString("en-US", { maximumFractionDigits: 2 })} VOIN</strong></p>
@@ -717,6 +641,15 @@
             document.getElementById("investorNameTitle").innerText = customName || (isConnected ? "Investor Account" : "Guest Investor View");
             document.getElementById("investorWalletAddr").innerText = isConnected ? wallet : "No wallet connected";
             document.getElementById("investorProviderText").innerText = isConnected ? `Connected via: ${provider || "Investor Wallet"}` : "Connect your investor wallet to view your converted VOIN and final result.";
+            const linkedAddress = document.getElementById("investorWalletLinkAddress");
+            const linkedStatus = document.getElementById("investorWalletLinkStatus");
+            if (linkedAddress) linkedAddress.innerText = isConnected ? wallet : "No investor wallet connected";
+            if (linkedStatus) {
+                linkedStatus.innerText = isConnected ? "Connected" : "Not connected";
+                linkedStatus.className = isConnected
+                    ? "text-[10px] rounded-full px-2 py-1 bg-emerald-500/15 border border-emerald-400/30 text-emerald-200"
+                    : "text-[10px] rounded-full px-2 py-1 bg-amber-500/15 border border-amber-400/30 text-amber-200";
+            }
             document.getElementById("investorInitials").innerText = isConnected && wallet.length >= 4 ? wallet.slice(2, 4).toUpperCase() : "VO";
             document.getElementById("investorDisplayNameInput").value = customName;
 
@@ -748,6 +681,27 @@
             renderLiveRankAndFeed(history);
         }
 
+        async function refreshCompanyWallet() {
+            const addressEl = document.getElementById("companyWalletAddress");
+            const statusEl = document.getElementById("companyWalletStatus");
+            try {
+                const response = await fetch(`${API_URL}/api/public-config`, {
+                    method: "GET",
+                    headers: { "Accept": "application/json" }
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const config = await response.json();
+                if (!isValidEvmWallet(config.treasury_address)) throw new Error("Company wallet is not configured on server.");
+                addressEl.innerText = config.treasury_address;
+                statusEl.innerText = "Server configured";
+                statusEl.className = "text-[10px] rounded-full px-2 py-1 bg-emerald-500/15 border border-emerald-400/30 text-emerald-200";
+            } catch (error) {
+                addressEl.innerText = "Company wallet address unavailable";
+                statusEl.innerText = "Unavailable";
+                statusEl.className = "text-[10px] rounded-full px-2 py-1 bg-rose-500/15 border border-rose-400/30 text-rose-200";
+            }
+        }
+
         async function refreshLiveData() {
             const history = getHistory();
             try {
@@ -774,8 +728,48 @@
             }
         }
 
-        renderInvestorDashboard();
+        // Never trust a saved address as a live connection; confirm it with the wallet provider.
+        (async () => {
+            const provider = getInjectedWalletProvider();
+            if (!provider) {
+                localStorage.removeItem(STORAGE_WALLET_KEY);
+                localStorage.removeItem(STORAGE_PROVIDER_KEY);
+                renderInvestorDashboard();
+                return;
+            }
+            try {
+                const accounts = await provider.request({ method: "eth_accounts" });
+                const addr = Array.isArray(accounts) ? accounts[0] : "";
+                if (isValidEvmWallet(addr)) {
+                    connectedWalletProvider = provider;
+                    localStorage.setItem(STORAGE_WALLET_KEY, addr);
+                    localStorage.setItem(STORAGE_PROVIDER_KEY, "Injected wallet");
+                } else {
+                    localStorage.removeItem(STORAGE_WALLET_KEY);
+                    localStorage.removeItem(STORAGE_PROVIDER_KEY);
+                }
+            } catch (_) {
+                localStorage.removeItem(STORAGE_WALLET_KEY);
+                localStorage.removeItem(STORAGE_PROVIDER_KEY);
+            }
+            renderInvestorDashboard();
+        })();
+        const walletProviderOnLoad = getInjectedWalletProvider();
+        if (walletProviderOnLoad && typeof walletProviderOnLoad.on === "function") {
+            walletProviderOnLoad.on("accountsChanged", (accounts) => {
+                const addr = Array.isArray(accounts) ? accounts[0] : "";
+                if (isValidEvmWallet(addr)) {
+                    localStorage.setItem(STORAGE_WALLET_KEY, addr);
+                    localStorage.setItem(STORAGE_PROVIDER_KEY, "Injected wallet");
+                } else {
+                    localStorage.removeItem(STORAGE_WALLET_KEY);
+                    localStorage.removeItem(STORAGE_PROVIDER_KEY);
+                }
+                renderInvestorDashboard();
+            });
+        }
         refreshLiveData();
+        refreshCompanyWallet();
     </script>
 </body>
 </html>

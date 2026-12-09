@@ -1,5 +1,4 @@
 const VOIN_PRESALE_CONFIG = {
-  treasuryAddress: "0xAEb22359588A50e6F746004E66418Eb2c978dAA2",
   totalSupply: "260000000",
   totalPresaleVoinAllocation: "156000000",
   schedule: {
