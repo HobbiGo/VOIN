@@ -16,7 +16,6 @@ from security.d1_rate_limit import VOIND1RateLimitEngine
 
 MAINNET_RPC_URL = "https://bsc-dataseed.binance.org/"
 MAINNET_CHAIN_ID = 56
-MAINNET_TREASURY = "0xAEb22359588A50e6F746004E66418Eb2c978dAA2"
 
 try:
     from blockchain.transaction_verifier import (
@@ -28,7 +27,7 @@ try:
 except Exception:
     BlockchainTransactionVerifier = None
     DEFAULT_RPC_URL = MAINNET_RPC_URL
-    DEFAULT_TREASURY_ADDRESS = MAINNET_TREASURY
+    DEFAULT_TREASURY_ADDRESS = ""
     VerificationResult = None
 
 
@@ -38,7 +37,9 @@ def build_presale_verifier(env):
 
     rpc_url = getattr(env, "BSC_RPC_URL", None) or DEFAULT_RPC_URL or MAINNET_RPC_URL
     presale_contract = getattr(env, "VOIN_PRESALE_CONTRACT", None) or ""
-    treasury_address = getattr(env, "TREASURY_ADDRESS", None) or DEFAULT_TREASURY_ADDRESS or MAINNET_TREASURY
+    treasury_address = (getattr(env, "TREASURY_ADDRESS", None) or "").strip()
+    if not treasury_address:
+        raise RuntimeError("TREASURY_ADDRESS wajib dikonfigurasi di environment worker.")
     raw_chain_id = getattr(env, "EXPECTED_CHAIN_ID", None)
     expected_chain_id = int(raw_chain_id) if raw_chain_id not in (None, "") else MAINNET_CHAIN_ID
 
