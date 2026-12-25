@@ -31,7 +31,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Check formatting of changed Rust modules
+      - name: Format changed Rust modules before validation
         shell: bash
         run: |
           BASE_REF="${{ github.base_ref || 'main' }}"
