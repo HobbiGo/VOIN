@@ -3,10 +3,10 @@ name: VOIN Solidity CI
 on:
   push:
     branches:
-      - feature/voin-presale-security-fix
+      - main
   pull_request:
     branches:
-      - feature/voin-presale-security-fix
+      - main
 
 # CI only needs to read the repository contents.
 permissions:
