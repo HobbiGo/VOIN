@@ -86,7 +86,7 @@ impl StateMachine {
         hasher.update(self.config.chain.protocol_version.to_be_bytes());
         hasher.update(self.total_supply.to_be_bytes());
         for (address, account) in &self.accounts {
-            hasher.update((address.len() as u32).to_be_bytes());
+            hasher.update((address.len() as u64).to_be_bytes());
             hasher.update(address.as_bytes());
             hasher.update(account.balance.to_be_bytes());
             hasher.update(account.nonce.to_be_bytes());
