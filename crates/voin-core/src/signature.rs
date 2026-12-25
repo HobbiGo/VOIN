@@ -6,7 +6,7 @@
 
 use crate::{canonical, StateError, StateMachine, StateTransition, Transaction};
 use k256::ecdsa::{signature::Verifier as _, Signature as EcdsaSignature, VerifyingKey as EcdsaVerifyingKey};
-use ml_dsa::{signature::Verifier as _, MlDsa65, Signature as MlDsaSignature, VerifyingKey as MlDsaVerifyingKey};
+use ml_dsa::{signature::Verifier as _, KeyInit, MlDsa65, Signature as MlDsaSignature, VerifyingKey as MlDsaVerifyingKey};
 use thiserror::Error;
 
 pub const SIGNING_VERSION_V1: u16 = 1;
@@ -111,7 +111,7 @@ fn verify_mldsa65(public_key: &[u8], signature: &[u8], message: &[u8]) -> Result
     if public_key.len() != 1952 || signature.len() != 3309 {
         return Err(SignatureError::InvalidMlDsaEncoding);
     }
-    let key = MlDsaVerifyingKey::<MlDsa65>::try_from(public_key)
+    let key = MlDsaVerifyingKey::<MlDsa65>::new_from_slice(public_key)
         .map_err(|_| SignatureError::InvalidMlDsaEncoding)?;
     let sig = MlDsaSignature::<MlDsa65>::try_from(signature)
         .map_err(|_| SignatureError::InvalidMlDsaEncoding)?;
