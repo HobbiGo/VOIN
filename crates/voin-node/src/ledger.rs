@@ -9,7 +9,9 @@
 use std::path::Path;
 
 use thiserror::Error;
+use voin_core::signature::{apply_authenticated_block, AccountSignaturePolicy, AuthenticatedExecutionError, SignedTransaction};
 use voin_core::{Block, ExecutionConfig, StateError, StateMachine};
+use std::collections::BTreeMap;
 
 use crate::block_store::{BlockStore, BlockStoreError};
 
@@ -35,9 +37,29 @@ impl NodeLedger {
         Ok(Self { blocks, state })
     }
 
+    /// Development-only unsigned append path. Network-facing paths must use append_authenticated_block.
     pub fn append_block(&mut self, block: Block) -> Result<String, NodeLedgerError> {
         let mut candidate_state = self.state.clone();
         candidate_state.apply_block(&block.transactions, Some(&block.header.state_root))?;
+        let hash = self.blocks.append(block)?;
+        self.state = candidate_state;
+        Ok(hash)
+    }
+
+    /// Verifies each signed transaction against the sender's authorized policy before state execution and persistence.
+    pub fn append_authenticated_block(
+        &mut self,
+        block: Block,
+        signed_transactions: &[SignedTransaction],
+        policies: &BTreeMap<String, AccountSignaturePolicy>,
+    ) -> Result<String, NodeLedgerError> {
+        if signed_transactions.len() != block.transactions.len()
+            || signed_transactions.iter().zip(&block.transactions).any(|(signed, tx)| signed.transaction != *tx)
+        {
+            return Err(NodeLedgerError::SignatureTransactionMismatch);
+        }
+        let mut candidate_state = self.state.clone();
+        apply_authenticated_block(&mut candidate_state, signed_transactions, policies, Some(&block.header.state_root))?;
         let hash = self.blocks.append(block)?;
         self.state = candidate_state;
         Ok(hash)
@@ -55,6 +77,10 @@ pub enum NodeLedgerError {
     BlockStore(#[from] BlockStoreError),
     #[error("state execution error: {0}")]
     State(#[from] StateError),
+    #[error("authenticated execution failed: {0}")]
+    Authenticated(#[from] AuthenticatedExecutionError),
+    #[error("signed transaction list does not exactly match block transactions")]
+    SignatureTransactionMismatch,
 }
 
 #[cfg(test)]

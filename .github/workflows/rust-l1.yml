@@ -2,7 +2,7 @@ name: VOIN Rust L1
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "feature/**"]
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
@@ -38,8 +38,8 @@ jobs:
           git fetch origin "$BASE_REF"
           FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*.rs')
           if [ -n "$FILES" ]; then
-            printf '%s\n' "$FILES" | xargs rustfmt --edition 2021
-            printf '%s\n' "$FILES" | xargs rustfmt --check --edition 2021
+            printf '%s\n' "$FILES" | xargs rustfmt --edition 2024
+            printf '%s\n' "$FILES" | xargs rustfmt --check --edition 2024
           else
             echo "No changed Rust files."
           fi

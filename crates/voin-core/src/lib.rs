@@ -1,8 +1,7 @@
 //! VOIN protocol primitives.
 //!
-//! This crate intentionally contains deterministic data structures and basic
-//! block/transaction checks only. It is not yet a production consensus engine,
-//! validator, virtual machine, or cryptographic signature implementation.
+//! This crate contains deterministic protocol primitives and a versioned
+//! transaction signature verification prototype. It is not production-ready.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -10,6 +9,7 @@ use thiserror::Error;
 
 pub mod canonical;
 pub mod state;
+pub mod signature;
 pub use state::{AccountState, ExecutionConfig, ExecutionReceipt, StateError, StateMachine, StateTransition};
 
 pub const PROTOCOL_VERSION: u16 = 1;
