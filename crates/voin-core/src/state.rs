@@ -107,7 +107,7 @@ impl StateMachine {
 
         for tx in transactions {
             tx.validate_basic(self.config.chain.chain_id).map_err(|error| StateError::Protocol(error.to_string()))?;
-            let tx_id = tx.id().map_err(StateError::Protocol)?;
+            let tx_id = tx.id().map_err(|error| StateError::Protocol(error.to_string()))?;
             if !seen_ids.insert(tx_id.clone()) { return Err(StateError::DuplicateTransaction); }
             if tx.sender == tx.recipient { return Err(StateError::SelfTransfer); }
 
