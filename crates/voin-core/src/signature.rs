@@ -211,6 +211,7 @@ pub struct WalletMigrationRequest {
     pub old_account: String,
     pub new_account: String,
     pub activation_height: u64,
+    pub old_ecdsa_public_key: Vec<u8>,
     pub new_mldsa_public_key: Vec<u8>,
     pub old_ecdsa_signature: Vec<u8>,
     pub new_mldsa_signature: Vec<u8>,
@@ -218,8 +219,8 @@ pub struct WalletMigrationRequest {
 
 pub fn wallet_migration_challenge(req: &WalletMigrationRequest) -> Result<Vec<u8>, SignatureError> {
     if req.old_account.trim().is_empty() || req.new_account.trim().is_empty()
-        || req.old_account == req.new_account || req.new_mldsa_public_key.len() != 1952
-        || req.new_mldsa_public_key.len() > MAX_PUBLIC_KEY_BYTES {
+        || req.old_account == req.new_account || req.old_ecdsa_public_key.len() != 33
+        || req.new_mldsa_public_key.len() != 1952 || req.new_mldsa_public_key.len() > MAX_PUBLIC_KEY_BYTES {
         return Err(SignatureError::InvalidMigration);
     }
     let mut out = Vec::new();
@@ -233,6 +234,8 @@ pub fn wallet_migration_challenge(req: &WalletMigrationRequest) -> Result<Vec<u8
         out.extend_from_slice(bytes);
     }
     out.extend_from_slice(&req.activation_height.to_be_bytes());
+    out.extend_from_slice(&(req.old_ecdsa_public_key.len() as u16).to_be_bytes());
+    out.extend_from_slice(&req.old_ecdsa_public_key);
     out.extend_from_slice(&(req.new_mldsa_public_key.len() as u16).to_be_bytes());
     out.extend_from_slice(&req.new_mldsa_public_key);
     Ok(out)
@@ -241,12 +244,9 @@ pub fn wallet_migration_challenge(req: &WalletMigrationRequest) -> Result<Vec<u8
 /// Verifies the old ECDSA ownership proof and new ML-DSA possession proof
 /// over exactly the same migration challenge. State persistence and one-time
 /// migration-ID storage are deliberately left to the consensus state layer.
-pub fn verify_wallet_migration(
-    req: &WalletMigrationRequest,
-    old_ecdsa_public_key: &[u8],
-) -> Result<(), SignatureError> {
+pub fn verify_wallet_migration(req: &WalletMigrationRequest) -> Result<(), SignatureError> {
     let challenge = wallet_migration_challenge(req)?;
-    verify_ecdsa(old_ecdsa_public_key, &req.old_ecdsa_signature, &challenge)?;
+    verify_ecdsa(&req.old_ecdsa_public_key, &req.old_ecdsa_signature, &challenge)?;
     verify_mldsa65(&req.new_mldsa_public_key, &req.new_mldsa_signature, &challenge)
 }
 
@@ -281,6 +281,9 @@ mod tests {
         let mut changed = signed.clone();
         changed.transaction.amount += 1;
         assert!(verify_signed_transaction(&changed, &policy, 71).is_err());
+        let mut replay = signed.clone();
+        replay.transaction.nonce += 1;
+        assert!(verify_signed_transaction(&replay, &policy, 71).is_err());
     }
 
     #[test]
@@ -293,14 +296,14 @@ mod tests {
 
     #[test]
     fn malformed_mldsa_material_is_rejected() {
-        assert_eq!(verify_mldsa65(&[0; 1952], &[0; 3309], b"msg"), Err(SignatureError::InvalidMlDsaEncoding));
+        assert_eq!(verify_mldsa65(&[0; 1951], &[0; 3309], b"msg"), Err(SignatureError::InvalidMlDsaEncoding));
     }
 
     #[test]
     fn migration_challenge_binds_every_field_and_is_domain_separated() {
         let req = WalletMigrationRequest { chain_id: 71, migration_nonce: [9; 32],
             old_account: "old".into(), new_account: "new".into(), activation_height: 100,
-            new_mldsa_public_key: vec![1; 1952], old_ecdsa_signature: vec![], new_mldsa_signature: vec![] };
+            old_ecdsa_public_key: vec![2; 33], new_mldsa_public_key: vec![1; 1952], old_ecdsa_signature: vec![], new_mldsa_signature: vec![] };
         let challenge = wallet_migration_challenge(&req).unwrap();
         assert!(challenge.starts_with(MIGRATION_DOMAIN));
         let mut changed = req.clone();
