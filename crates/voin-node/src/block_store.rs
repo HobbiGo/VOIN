@@ -99,22 +99,24 @@ impl BlockStore {
         let mut last_hash = genesis_hash.clone();
         let mut last_timestamp_ms = genesis_timestamp_ms;
 
-        let record_count = bytes.split(|byte| *byte == b'\n').count();
-        for (index, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
-            if line.is_empty() {
-                if index + 1 == record_count && bytes.last() == Some(&b'\n') {
-                    continue;
+        if !bytes.is_empty() {
+            let record_count = bytes.split(|byte| *byte == b'\n').count();
+            for (index, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
+                if line.is_empty() {
+                    if index + 1 == record_count && bytes.last() == Some(&b'\n') {
+                        continue;
+                    }
+                    return Err(BlockStoreError::EmptyRecord);
                 }
-                return Err(BlockStoreError::EmptyRecord);
-            }
-            let block = decode_record(line)?;
+                let block = decode_record(line)?;
             let expected_height = (blocks.len() as u64).saturating_add(1);
             block
                 .validate_basic(&config, expected_height, &last_hash, last_timestamp_ms)
                 .map_err(BlockStoreError::Protocol)?;
             last_hash = block.hash().map_err(BlockStoreError::Protocol)?;
             last_timestamp_ms = block.header.timestamp_ms;
-            blocks.push(block);
+                blocks.push(block);
+            }
         }
 
         file.seek(SeekFrom::End(0)).map_err(BlockStoreError::Io)?;
