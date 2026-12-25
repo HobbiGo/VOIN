@@ -43,3 +43,6 @@ exclude = [
     "tests",
     "tests.*",
 ]
+
+[tool.vercel]
+entrypoint = "node:app"
