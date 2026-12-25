@@ -104,7 +104,7 @@ impl BlockStore {
 
         let block_hash = block.hash().map_err(BlockStoreError::Protocol)?;
         let mut bytes = serde_json::to_vec(&block).map_err(BlockStoreError::Json)?;
-        bytes.push(b'\\n');
+        bytes.push(b'\n');
         self.file.write_all(&bytes).map_err(BlockStoreError::Io)?;
         self.file.sync_data().map_err(BlockStoreError::Io)?;
 
