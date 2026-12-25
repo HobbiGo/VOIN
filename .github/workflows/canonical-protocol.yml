@@ -1,0 +1,39 @@
+name: VOIN Canonical Protocol Conformance
+
+on:
+  push:
+    branches: ["feat/**", main]
+    paths:
+      - "canonical_protocol.py"
+      - "crates/voin-core/**"
+      - "tests/test_canonical_protocol.py"
+      - "tests/vectors/canonical_v1.json"
+      - "docs/CANONICAL_BINARY_PROTOCOL_V1.md"
+      - ".github/workflows/canonical-protocol.yml"
+  pull_request:
+    paths:
+      - "canonical_protocol.py"
+      - "crates/voin-core/**"
+      - "tests/test_canonical_protocol.py"
+      - "tests/vectors/canonical_v1.json"
+      - "docs/CANONICAL_BINARY_PROTOCOL_V1.md"
+      - ".github/workflows/canonical-protocol.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cross-language-vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Rust canonical vectors
+        run: cargo test -p voin-core canonical::tests
+      - name: Python canonical vectors
+        run: python -m unittest discover -s tests -p "test_canonical_protocol.py"

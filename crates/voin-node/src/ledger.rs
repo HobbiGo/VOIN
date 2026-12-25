@@ -73,7 +73,7 @@ mod tests {
         vec![("alice".into(), 100), ("bob".into(), 10)]
     }
     fn transfer() -> Transaction {
-        Transaction { chain_id: 71, sender: "alice".into(), recipient: "bob".into(), amount: 25,
+        Transaction { chain_id: 71, sender: "alice".into(), recipient: "bob".into(), amount: 25, fee: 2,
             nonce: 1, data: BTreeMap::new() }
     }
     fn block(parent: &str, state_root: &str) -> Block {
@@ -91,15 +91,15 @@ mod tests {
         let genesis = StateMachine::from_genesis(execution(), allocations()).unwrap();
         let mut expected = genesis.clone();
         let transition = expected.apply_block(&[transfer()], None).unwrap();
-        let candidate = block("genesis", &transition.state_root);
+        let candidate = block("0000000000000000000000000000000000000000000000000000000000000000", &transition.state_root);
         let expected_hash = candidate.hash().unwrap();
         {
-            let mut ledger = NodeLedger::open(&path, execution(), allocations(), "genesis", 1).unwrap();
+            let mut ledger = NodeLedger::open(&path, execution(), allocations(), "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
             assert_eq!(ledger.append_block(candidate).unwrap(), expected_hash);
             assert_eq!(ledger.state().state_root(), transition.state_root);
         }
         {
-            let ledger = NodeLedger::open(&path, execution(), allocations(), "genesis", 1).unwrap();
+            let ledger = NodeLedger::open(&path, execution(), allocations(), "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
             assert_eq!(ledger.height(), 1);
             assert_eq!(ledger.last_hash(), expected_hash);
             assert_eq!(ledger.state().account("alice").balance, 73);
@@ -113,9 +113,9 @@ mod tests {
     #[test]
     fn wrong_state_root_does_not_append_or_change_state() {
         let path = path();
-        let mut ledger = NodeLedger::open(&path, execution(), allocations(), "genesis", 1).unwrap();
+        let mut ledger = NodeLedger::open(&path, execution(), allocations(), "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
         let before = ledger.state().state_root();
-        let result = ledger.append_block(block("genesis", "incorrect-root"));
+        let result = ledger.append_block(block("0000000000000000000000000000000000000000000000000000000000000000", "incorrect-root"));
         assert!(matches!(result, Err(NodeLedgerError::State(StateError::StateRootMismatch))));
         assert_eq!(ledger.height(), 0);
         assert_eq!(ledger.state().state_root(), before);
