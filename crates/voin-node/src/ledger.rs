@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use thiserror::Error;
-use voin_core::{Block, ChainConfig, ExecutionConfig, StateError, StateMachine};
+use voin_core::{Block, ExecutionConfig, StateError, StateMachine};
 
 use crate::block_store::{BlockStore, BlockStoreError};
 
