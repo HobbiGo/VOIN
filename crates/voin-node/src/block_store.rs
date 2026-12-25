@@ -152,7 +152,7 @@ pub enum BlockStoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{collections::BTreeMap, time::{SystemTime, UNIX_EPOCH}};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn path() -> PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -174,7 +174,6 @@ mod tests {
             transactions: Vec::new(),
         };
         block.header.transactions_root = block.transactions_root().unwrap();
-        let _ = BTreeMap::<String, String>::new();
         block
     }
 
