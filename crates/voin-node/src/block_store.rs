@@ -5,7 +5,6 @@
 //! checksummed framing, snapshots, compaction, locking, and fault injection
 //! remain required before validator deployment.
 
-use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, Write},
