@@ -1,5 +1,35 @@
-
+# Python
 __pycache__/
 *.py[cod]
 .venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and local configuration
 .env
+.env.*
+!.env.example
+
+# Local databases and persistent node data
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.wal
+*.shm
+
+# Rust build output
+/target/
+
+# Node / Hardhat
+node_modules/
+artifacts/
+cache/
+coverage/
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/

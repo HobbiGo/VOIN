@@ -1,39 +1,67 @@
-# 🌐 VOIN — Native Layer 1 Blockchain (Mainnet)
+# VOIN — Independent Layer 1 Blockchain
 
-VOIN adalah jaringan Layer 1 yang dibangun dengan Python, berfokus pada keamanan Post-Quantum Cryptography (PQC) dan ekosistem Web4.
+VOIN is being developed as an independent Layer 1 protocol. The repository currently
+contains a legacy Python gateway/security application, Solidity token and presale
+contracts, and a Rust protocol workspace under active development.
 
-## 🪙 Tokenomics (Total Supply: 260.000.000 VOIN)
+**The Rust Layer 1 is not production-ready.** Consensus, validator networking,
+execution, cryptographic vote verification, and durable full-state storage are still
+under development. Do not use this repository state to operate a mainnet validator or
+to represent that the network has production finality or a measured TPS guarantee.
 
-*   **Public Presale (60%):** 156.000.000 VOIN
-*   **Tim & Developer (20%):** 52.000.000 VOIN
-*   **Marketing & Ekosistem (10%):** 26.000.000 VOIN
-*   **Likuiditas (10%):** 26.000.000 VOIN
+## Repository map
 
-## 🗓️ Jadwal Presale (Desember 2026 - Desember 2028)
+| Path | Purpose |
+| --- | --- |
+| `crates/voin-core` | Protocol data structures and basic block/transaction validation |
+| `crates/voin-consensus` | Initial weighted vote and quorum state machine |
+| `crates/voin-node` | Development ledger journal and local validator test |
+| `blockchain/`, `security/`, `wallet/` | Existing Python gateway, security and wallet modules |
+| `contracts/`, `scripts/`, `tests/` | Solidity contracts, deployment utilities and existing tests |
+| `docs/` | Architecture, security gates and development notes |
+| `index.html`, `dashboard.html`, `explorer.html` | Existing web interface assets |
 
-Penjualan publik dibagi menjadi **10 Batch** untuk menjaga stabilitas harga dan memberikan kesempatan yang adil bagi komunitas.
+The Python gateway and Solidity token contracts are separate components from the
+Rust L1 protocol. They are retained for compatibility and are not the Rust validator.
 
-*   **Total Batch:** 10
-*   **Kuota Per Batch:** 15.600.000 VOIN (10% dari total alokasi presale)
-*   **Durasi:** Desember 2026 hingga Desember 2028.
+## Rust development
 
-### Rincian Batch:
-*   **Batch 1 - 10:** Masing-masing menjual 15.600.000 VOIN.
-*   Jika kuota Batch 1 habis, penjualan akan otomatis beralih ke Batch 2, dan seterusnya hingga Batch 10.
+Install the stable Rust toolchain specified in `rust-toolchain.toml`, then run:
 
-## 🚀 Cara Menjalankan Node (Lokal)
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
 
-1.  Clone repository ini.
-2.  Install dependensi:
-    ```bash
-    pip install -r requirements.txt
-    pip install flask flask-cors
-    ```
-3.  Jalankan Node:
-    ```bash
-    python node.py
-    ```
-4.  Buka `index.html` di browser untuk melihat dashboard presale.
+The CI workflow runs these checks for Rust changes. Review the GitHub Actions result
+before treating a commit as validated.
 
-## 🔒 Keamanan
-Jaringan ini menggunakan kombinasi validasi transaksi ECDSA (seperti Ethereum) dan ML-DSA (Post-Quantum) untuk memastikan keamanan data pengguna di masa depan.
+## Local validator journal
+
+The current `voin-node` journal is a development-only append-only record of committed
+block references. It verifies sequential heights and parent links and syncs writes.
+It does not yet store complete block bodies or application state, and it is not a
+replacement for a production ledger database.
+
+## Security direction
+
+- Use canonical, versioned signed-message encoding and audited cryptographic libraries.
+- Keep signature verification behind an explicit verifier interface.
+- Design post-quantum migration around ML-DSA, including key rotation, identity binding,
+  downgrade resistance and recovery procedures.
+- Complete consensus safety review, distributed multi-process testing, crash recovery,
+  and independent security review before production use.
+
+## Legacy Python gateway
+
+The existing Python app can be developed separately using its Python project tooling.
+Its Vercel entrypoint is a stateless gateway concern; Vercel serverless storage must
+not be used as validator ledger storage. Run persistent validator processes on
+infrastructure with durable node-local storage.
+
+## Development status
+
+See [Rust L1 foundation](docs/RUST_L1_FOUNDATION.md),
+[consensus and validator testnet milestone](docs/CONSENSUS_VALIDATOR_TESTNET.md),
+and [security release gates](docs/SECURITY_RELEASE_GATES.md).
