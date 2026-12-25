@@ -10,5 +10,8 @@ description = "Persistent local validator journal and testnet harness"
 voin-core = { path = "../voin-core" }
 voin-consensus = { path = "../voin-consensus" }
 serde.workspace = true
+fs2.workspace = true
+hex.workspace = true
+sha2.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
