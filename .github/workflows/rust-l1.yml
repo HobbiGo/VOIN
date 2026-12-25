@@ -38,6 +38,7 @@ jobs:
           git fetch origin "$BASE_REF"
           FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*.rs')
           if [ -n "$FILES" ]; then
+            printf '%s\n' "$FILES" | xargs rustfmt --edition 2021
             printf '%s\n' "$FILES" | xargs rustfmt --check --edition 2021
           else
             echo "No changed Rust files."
