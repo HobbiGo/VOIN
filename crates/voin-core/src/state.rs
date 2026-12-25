@@ -78,6 +78,9 @@ impl StateMachine {
 
     pub fn total_supply(&self) -> u64 { self.total_supply }
 
+    /// Returns the configured chain identifier for authenticated execution.
+    pub fn chain_id(&self) -> u64 { self.config.chain.chain_id }
+
     pub fn state_root(&self) -> String {
         let accounts = self.accounts.iter().map(|(address, account)| {
             (address.clone(), (account.balance, account.nonce))
