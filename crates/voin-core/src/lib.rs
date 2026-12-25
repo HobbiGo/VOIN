@@ -5,10 +5,10 @@
 //! validator, virtual machine, or cryptographic signature implementation.
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
+pub mod canonical;
 pub mod state;
 pub use state::{AccountState, ExecutionConfig, ExecutionReceipt, StateError, StateMachine, StateTransition};
 
@@ -36,6 +36,8 @@ pub struct Transaction {
     pub sender: String,
     pub recipient: String,
     pub amount: u64,
+    #[serde(default)]
+    pub fee: u64,
     pub nonce: u64,
     #[serde(default)]
     pub data: BTreeMap<String, String>,
@@ -43,7 +45,7 @@ pub struct Transaction {
 
 impl Transaction {
     pub fn id(&self) -> Result<String, ProtocolError> {
-        hash_serialized(b"voin:transaction:v1:", self)
+        canonical::transaction_id(self).map_err(|_| ProtocolError::CanonicalEncoding)
     }
 
     pub fn validate_basic(&self, chain_id: u64) -> Result<(), ProtocolError> {
@@ -83,11 +85,11 @@ pub struct Block {
 
 impl Block {
     pub fn transactions_root(&self) -> Result<String, ProtocolError> {
-        hash_serialized(b"voin:transactions:v1:", &self.transactions)
+        canonical::transaction_merkle_root(&self.transactions).map_err(|_| ProtocolError::CanonicalEncoding)
     }
 
     pub fn hash(&self) -> Result<String, ProtocolError> {
-        hash_serialized(b"voin:block-header:v1:", &self.header)
+        canonical::block_hash(&self.header).map_err(|_| ProtocolError::CanonicalEncoding)
     }
 
     /// Checks deterministic structural rules only. Consensus finality,
@@ -136,18 +138,12 @@ impl Block {
     }
 }
 
-fn hash_serialized<T: Serialize>(domain: &[u8], value: &T) -> Result<String, ProtocolError> {
-    let encoded = serde_json::to_vec(value).map_err(ProtocolError::Serialization)?;
-    let mut hasher = Sha256::new();
-    hasher.update(domain);
-    hasher.update(encoded);
-    Ok(hex::encode(hasher.finalize()))
-}
-
 #[derive(Debug, Error)]
 pub enum ProtocolError {
     #[error("serialization failed: {0}")]
     Serialization(#[from] serde_json::Error),
+    #[error("canonical binary encoding failed")]
+    CanonicalEncoding,
     #[error("wrong chain id: expected {expected}, got {actual}")]
     WrongChain { expected: u64, actual: u64 },
     #[error("unsupported protocol version: {0}")]
@@ -178,6 +174,7 @@ mod tests {
             sender: "voin1sender".into(),
             recipient: "voin1recipient".into(),
             amount: 42,
+            fee: 0,
             nonce: 1,
             data: BTreeMap::new(),
         }

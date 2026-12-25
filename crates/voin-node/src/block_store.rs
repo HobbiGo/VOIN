@@ -249,7 +249,7 @@ mod tests {
                 timestamp_ms,
                 proposer: "validator-1".to_owned(),
                 transactions_root: String::new(),
-                state_root: "development-state-root".to_owned(),
+                state_root: "2222222222222222222222222222222222222222222222222222222222222222".to_owned(),
             },
             transactions: Vec::new(),
         };
@@ -261,11 +261,11 @@ mod tests {
     fn complete_blocks_survive_restart_and_invalid_links_fail() {
         let path = path();
         let config = ChainConfig::new(71);
-        let first = make_block(1, "genesis", 10);
+        let first = make_block(1, "0000000000000000000000000000000000000000000000000000000000000000", 10);
         let first_hash = first.hash().unwrap();
 
         {
-            let mut store = BlockStore::open(&path, config.clone(), "genesis", 1).unwrap();
+            let mut store = BlockStore::open(&path, config.clone(), "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
             assert_eq!(store.append(first).unwrap(), first_hash);
             let wrong = make_block(2, "not-the-parent", 11);
             assert!(matches!(
@@ -274,7 +274,7 @@ mod tests {
             ));
         }
         {
-            let store = BlockStore::open(&path, config, "genesis", 1).unwrap();
+            let store = BlockStore::open(&path, config, "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
             assert_eq!(store.height(), 1);
             assert_eq!(store.last_hash(), first_hash);
             assert_eq!(store.blocks().len(), 1);
@@ -285,14 +285,14 @@ mod tests {
     #[test]
     fn interrupted_final_append_is_truncated_but_committed_blocks_survive() {
         let path = path();
-        let block = make_block(1, "genesis", 10);
+        let block = make_block(1, "0000000000000000000000000000000000000000000000000000000000000000", 10);
         let mut legacy = serde_json::to_vec(&block).unwrap();
         legacy.push(b'\n');
         legacy.extend_from_slice(b"{\"record_version\":1,\"block\":");
         std::fs::write(&path, legacy).unwrap();
 
         {
-            let store = BlockStore::open(&path, ChainConfig::new(71), "genesis", 1).unwrap();
+            let store = BlockStore::open(&path, ChainConfig::new(71), "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
             assert_eq!(store.height(), 1);
         }
         let repaired = std::fs::read(&path).unwrap();
@@ -305,8 +305,8 @@ mod tests {
     fn checksum_corruption_fails_closed() {
         let path = path();
         {
-            let mut store = BlockStore::open(&path, ChainConfig::new(71), "genesis", 1).unwrap();
-            store.append(make_block(1, "genesis", 10)).unwrap();
+            let mut store = BlockStore::open(&path, ChainConfig::new(71), "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
+            store.append(make_block(1, "0000000000000000000000000000000000000000000000000000000000000000", 10)).unwrap();
         }
         let mut value: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -319,7 +319,7 @@ mod tests {
         std::fs::write(&path, format!("{}\n", value)).unwrap();
 
         assert!(matches!(
-            BlockStore::open(&path, ChainConfig::new(71), "genesis", 1),
+            BlockStore::open(&path, ChainConfig::new(71), "0000000000000000000000000000000000000000000000000000000000000000", 1),
             Err(BlockStoreError::ChecksumMismatch)
         ));
         let _ = std::fs::remove_file(path);
@@ -328,13 +328,13 @@ mod tests {
     #[test]
     fn only_one_writer_can_open_the_same_store() {
         let path = path();
-        let first = BlockStore::open(&path, ChainConfig::new(71), "genesis", 1).unwrap();
+        let first = BlockStore::open(&path, ChainConfig::new(71), "0000000000000000000000000000000000000000000000000000000000000000", 1).unwrap();
         assert!(matches!(
-            BlockStore::open(&path, ChainConfig::new(71), "genesis", 1),
+            BlockStore::open(&path, ChainConfig::new(71), "0000000000000000000000000000000000000000000000000000000000000000", 1),
             Err(BlockStoreError::AlreadyOpen)
         ));
         drop(first);
-        assert!(BlockStore::open(&path, ChainConfig::new(71), "genesis", 1).is_ok());
+        assert!(BlockStore::open(&path, ChainConfig::new(71), "0000000000000000000000000000000000000000000000000000000000000000", 1).is_ok());
         let _ = std::fs::remove_file(path);
     }
 }

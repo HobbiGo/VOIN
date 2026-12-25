@@ -5,9 +5,8 @@
 //! authentication, canonical transaction wire encoding and production fees
 //! remain separate release gates.
 
-use crate::{ChainConfig, Transaction};
+use crate::{canonical, ChainConfig, Transaction};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
@@ -80,18 +79,15 @@ impl StateMachine {
     pub fn total_supply(&self) -> u64 { self.total_supply }
 
     pub fn state_root(&self) -> String {
-        let mut hasher = Sha256::new();
-        hasher.update(b"voin:account-state:v1:");
-        hasher.update(self.config.chain.chain_id.to_be_bytes());
-        hasher.update(self.config.chain.protocol_version.to_be_bytes());
-        hasher.update(self.total_supply.to_be_bytes());
-        for (address, account) in &self.accounts {
-            hasher.update((address.len() as u64).to_be_bytes());
-            hasher.update(address.as_bytes());
-            hasher.update(account.balance.to_be_bytes());
-            hasher.update(account.nonce.to_be_bytes());
-        }
-        hex::encode(hasher.finalize())
+        let accounts = self.accounts.iter().map(|(address, account)| {
+            (address.clone(), (account.balance, account.nonce))
+        }).collect();
+        canonical::account_state_root(
+            self.config.chain.chain_id,
+            self.config.chain.protocol_version,
+            self.total_supply,
+            &accounts,
+        ).expect("validated account state must have canonical encoding")
     }
 
     /// Applies a block atomically: any invalid transaction rejects the entire
@@ -116,7 +112,8 @@ impl StateMachine {
             if tx.nonce != expected_nonce {
                 return Err(StateError::InvalidNonce { expected: expected_nonce, actual: tx.nonce });
             }
-            let debit = tx.amount.checked_add(next.config.fee_per_transaction)
+            if tx.fee != next.config.fee_per_transaction { return Err(StateError::Protocol("transaction fee does not match execution policy".into())); }
+            let debit = tx.amount.checked_add(tx.fee)
                 .ok_or(StateError::ArithmeticOverflow)?;
             if sender.balance < debit { return Err(StateError::InsufficientBalance); }
 
@@ -134,7 +131,7 @@ impl StateMachine {
             });
 
             // Fees are burned in this initial deterministic policy.
-            next.total_supply = next.total_supply.checked_sub(next.config.fee_per_transaction)
+            next.total_supply = next.total_supply.checked_sub(tx.fee)
                 .ok_or(StateError::ArithmeticOverflow)?;
 
             receipts.push(ExecutionReceipt {
@@ -142,7 +139,7 @@ impl StateMachine {
                 sender: tx.sender.clone(),
                 recipient: tx.recipient.clone(),
                 amount: tx.amount,
-                fee: next.config.fee_per_transaction,
+                fee: tx.fee,
                 sender_nonce: tx.nonce,
             });
         }
@@ -191,7 +188,7 @@ mod tests {
     fn tx(sender: &str, recipient: &str, amount: u64, nonce: u64) -> Transaction {
         Transaction {
             chain_id: 71, sender: sender.into(), recipient: recipient.into(),
-            amount, nonce, data: BTreeMap::new(),
+            amount, fee: 2, nonce, data: BTreeMap::new(),
         }
     }
 
