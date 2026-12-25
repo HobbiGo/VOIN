@@ -1,3 +1,5 @@
+pub mod block_store;
+
 //! Restart-readable append-only development journal for committed block references.
 //! Production still needs full block/state persistence, checksummed framing,
 //! snapshots, compaction, disk-failure handling and crash/fault testing.
