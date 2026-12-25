@@ -20,15 +20,15 @@ a measured TPS guarantee from this repository state.
 | `docs/` | Architecture, consensus and release gates | Active |
 | `security/`, `wallet/`, `blockchain/` | Existing Python gateway/security compatibility code | Legacy; not consensus |
 | `node.py`, `voin.py`, `genesis.json` | Earlier Python single-process chain prototype | Legacy; not a Rust validator or production genesis |
-| `contracts/`, `scripts/`, `contract_config.js` | Separate EVM token/presale contracts and tooling | Separate subsystem; not the VOIN L1 |
+| `contracts/`, `scripts/deploy-testnet.js`, `contract_config.js` | Separate EVM token/presale contracts and Testnet tooling | Separate subsystem; not the VOIN L1 |
 | `index.html`, `dashboard.html`, `explorer.html`, image assets | Existing web interface | Supporting UI; not protocol code |
 | `migrations/` | Existing gateway/database schema migrations | Retained until gateway retirement is complete |
 | `tests/` | Legacy Python/Worker and Solidity tests | Retained while their components remain |
 
 The older Python chain and its SQLite database are **not** the canonical VOIN ledger.
 The Python gateway is retained temporarily for compatibility, but must not be used as
-a substitute for the Rust validator. The old Python simulation launchers were removed
-because the Rust validator tests are now the intended path.
+a substitute for the Rust validator. The old Python simulation launchers and placeholder deployment prototypes were removed
+because the Rust validator tests and reviewed EVM Testnet workflow are now the intended paths.
 
 ## Rust development
 
@@ -63,9 +63,8 @@ records, snapshots, crash recovery and fault testing.
 ## EVM token subsystem
 
 The Solidity contracts are kept as a separate token/presale subsystem. They do not
-implement the independent Rust L1 consensus or validator network. Deployment scripts
-must remain gated to explicitly configured test environments until a separate security
-and release review authorizes otherwise. Do not run deployment scripts as part of
+implement the independent Rust L1 consensus or validator network. Only the explicit BSC Testnet deployment workflow is retained. Mainnet deployment
+remains unavailable until a separate security and release review authorizes it. Do not run deployment scripts as part of
 ordinary development.
 
 ## Legacy gateway
