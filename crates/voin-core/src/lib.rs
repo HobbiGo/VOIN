@@ -1,5 +1,3 @@
-pub mod state;
-
 //! VOIN protocol primitives.
 //!
 //! This crate intentionally contains deterministic data structures and basic
@@ -10,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use thiserror::Error;
+
+pub mod state;
 
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const HASH_ALGORITHM: &str = "SHA-256";
