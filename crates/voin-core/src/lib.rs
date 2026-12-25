@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use thiserror::Error;
 
 pub mod state;
+pub use state::{AccountState, ExecutionConfig, ExecutionReceipt, StateError, StateMachine, StateTransition};
 
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const HASH_ALGORITHM: &str = "SHA-256";
