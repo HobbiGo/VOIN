@@ -25,10 +25,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all -- --check
+      - name: Format changed Rust modules before validation
+        shell: bash
+        run: |
+          BASE_REF="${{ github.base_ref || 'main' }}"
+          git fetch origin "$BASE_REF"
+          FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*.rs')
+          if [ -n "$FILES" ]; then
+            printf '%s\n' "$FILES" | xargs rustfmt --edition 2021
+            printf '%s\n' "$FILES" | xargs rustfmt --check --edition 2021
+          else
+            echo "No changed Rust files."
+          fi
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace

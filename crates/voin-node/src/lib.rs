@@ -10,6 +10,9 @@ use std::{
 };
 use thiserror::Error;
 
+pub mod block_store;
+pub mod ledger;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {
     pub height: u64,
