@@ -1,3 +1,5 @@
+pub mod state;
+
 //! VOIN protocol primitives.
 //!
 //! This crate intentionally contains deterministic data structures and basic
