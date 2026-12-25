@@ -53,3 +53,19 @@ It still needs checksummed framing, partial-write recovery, file locking, snapsh
 compaction, disk-full handling, property/fuzz tests, and crash/fault injection.
 The current core still uses JSON serialization for hashes and has no full execution
 state root. Do not launch a public validator or claim production finality.
+
+
+## State execution milestone
+
+The Rust core now includes an initial deterministic account state machine:
+- genesis allocations with duplicate-account and supply-cap checks;
+- checked balance arithmetic and sequential per-account nonces;
+- configurable fixed transaction fee, burned from total supply in this initial policy;
+- atomic block application (any invalid transaction rejects all state changes);
+- deterministic state root over sorted account addresses and fixed-width numeric fields;
+- optional expected-root comparison before committing the in-memory transition.
+
+The current transaction format uses u64 amounts and JSON-derived transaction IDs.
+Before public testnet, define asset decimals/units, fee distribution, canonical
+binary transaction encoding, authenticated transaction signatures, and protocol
+version migration. State snapshots and durable state persistence are still pending.
