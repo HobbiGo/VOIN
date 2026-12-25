@@ -1,23 +1,18 @@
 import time
 import secrets
-import json
+
 from eth_account import Account
 from eth_account.messages import encode_defunct
 from web3 import Web3
-from solana.rpc.api import Client
-from solders.keypair import Keypair
-from solders.pubkey import Pubkey
-from solders.system_program import transfer, TransferParams
-from solders.transaction import Transaction
 from security.pqc_signer import verify as pqc_verify, sign as pqc_sign
 
-# Database sementara (in-memory) untuk menyimpan Public Key ML-DSA milik user.
-# Untuk produksi/mainnet, hubungkan ke persistent storage (StateStore / SQLite / D1).
+# Temporary in-memory ML-DSA public-key registry.
+# Production use requires durable identity storage.
 ACCOUNT_KEYS = {}
 
 
 def register_account_keys(address: str, pk_ecdsa: str, pk_mldsa_hex: str):
-    """Mendaftarkan Public Key ML-DSA milik pengguna."""
+    """Register a user's ML-DSA public key."""
     if not isinstance(address, str) or not Web3.is_address(address):
         raise ValueError("Invalid wallet address")
     if not isinstance(pk_mldsa_hex, str) or not pk_mldsa_hex.strip():
@@ -36,7 +31,7 @@ def verify_hybrid_tx(
     expected_address: str,
     pk_mldsa_hex: str = None,
 ) -> bool:
-    """Fungsi verifikasi gabungan (ECDSA + ML-DSA) untuk ledger."""
+    """Verify a hybrid ECDSA + ML-DSA transaction."""
     if not isinstance(message, (bytes, bytearray)):
         return False
     if not isinstance(expected_address, str) or not Web3.is_address(expected_address):
@@ -46,7 +41,6 @@ def verify_hybrid_tx(
 
     normalized_address = expected_address.lower()
 
-    # 1. Verifikasi ECDSA
     try:
         signable = encode_defunct(primitive=bytes(message))
         recovered = Account.recover_message(signable, signature=sig_ecdsa)
@@ -55,7 +49,6 @@ def verify_hybrid_tx(
     except Exception:
         return False
 
-    # 2. Verifikasi ML-DSA
     resolved_pk_hex = pk_mldsa_hex
     if not resolved_pk_hex:
         user_data = ACCOUNT_KEYS.get(normalized_address)
