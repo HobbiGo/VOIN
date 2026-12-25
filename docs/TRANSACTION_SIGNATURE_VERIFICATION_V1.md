@@ -1,6 +1,6 @@
 # Transaction Signature Verification v1
 
-Status: design baseline for implementation. This document does not claim production cryptographic verification is already implemented.
+Status: implementation prototype on a feature branch. Not audited and not approved for production.
 
 ## 1. Scope
 
@@ -26,7 +26,7 @@ A signed transaction carries signing_version (u16), algorithm (closed enum), pub
 
 Initial algorithm identifiers:
 - ECDSA_SECP256K1_SHA256_V1: legacy compatibility only; exact key and signature encoding must be fixed in implementation vectors.
-- ML_DSA_65_FIPS204_V1: standardized ML-DSA-65 under FIPS 204; exact encodings must follow the selected audited Rust implementation and standard.
+- ML_DSA_65_FIPS204_V1: standardized ML-DSA-65 under FIPS 204; exact encodings follow the selected Rust implementation and standard; the selected crate warns it has not been independently audited.
 
 Do not use the old Python dilithium-py integration as the Rust production verifier or as proof of FIPS 204 interoperability. Do not implement a home-grown signature primitive.
 
@@ -39,7 +39,7 @@ A node MUST reject a transaction before state execution unless all checks pass:
 3. Resolve the sender's authorized key record from authenticated state; a self-asserted public key is not proof of account ownership.
 4. Enforce signature policy from state (algorithm, key ID, activation height, revocation status); never infer policy from the submitted signature.
 5. Construct the exact v1 signing preimage.
-6. Verify using a maintained, audited implementation with strict canonical parsing.
+6. Verify using the pinned implementations with strict canonical parsing; production activation additionally requires independent cryptographic audit.
 7. Check nonce against account state and reject replay/duplicate transaction IDs.
 8. Only then pass the transaction to deterministic state execution.
 
@@ -88,7 +88,13 @@ Before enabling this verifier on a node:
 
 No BFT multi-validator network activation until this milestone is implemented, tested, and reviewed. The current weighted-voting state machine is a development primitive; its test verifier is not production authentication.
 
-## 8. Implementation sequence
+## 8. Current implementation status
+
+The feature branch contains ECDSA secp256k1 verification, ML-DSA-65 FIPS 204 verification, a domain-separated signing preimage, signature-policy checks, a dual-proof migration challenge verifier, and an authenticated state-execution wrapper. The account policy map is caller-supplied and is not yet committed into the canonical consensus state root. Migration verification is implemented, but durable one-time migration state and address derivation are not. These are explicit blockers, not completed production features.
+
+The selected RustCrypto ml-dsa crate states that it has not been independently audited. Its use here is for prototype and interoperability testing only; do not enable production transactions until independent review and cross-implementation vectors pass.
+
+## 9. Remaining implementation sequence
 
 1. Freeze this specification and add golden signing/migration vectors.
 2. Add strict signature envelope and signing-preimage code to voin-core.
