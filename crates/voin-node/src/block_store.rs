@@ -60,7 +60,6 @@ impl BlockStore {
 
         let mut file = OpenOptions::new()
             .read(true)
-            .write(true)
             .create(true)
             .append(true)
             .open(&path)
