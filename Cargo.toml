@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/voin-core"]
+members = ["crates/voin-core", "crates/voin-consensus", "crates/voin-node"]
 resolver = "2"
 
 [workspace.package]

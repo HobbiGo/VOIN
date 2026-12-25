@@ -1,0 +1,171 @@
+//! Deterministic weighted-voting state machine for VOIN.
+//! This is a protocol building block, not a complete production BFT protocol.
+//! Callers must provide audited signature verification before votes are accepted.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use thiserror::Error;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Validator { pub id: String, pub voting_power: u64 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatorSet { validators: BTreeMap<String, u64>, total_power: u128 }
+
+impl ValidatorSet {
+    pub fn new(items: Vec<Validator>) -> Result<Self, ConsensusError> {
+        if items.is_empty() { return Err(ConsensusError::EmptyValidatorSet); }
+        let mut validators = BTreeMap::new();
+        let mut total_power = 0u128;
+        for item in items {
+            if item.id.trim().is_empty() { return Err(ConsensusError::EmptyValidatorId); }
+            if item.voting_power == 0 { return Err(ConsensusError::ZeroVotingPower); }
+            if validators.insert(item.id, item.voting_power).is_some() {
+                return Err(ConsensusError::DuplicateValidator);
+            }
+            total_power = total_power.checked_add(item.voting_power as u128)
+                .ok_or(ConsensusError::VotingPowerOverflow)?;
+        }
+        Ok(Self { validators, total_power })
+    }
+    pub fn total_power(&self) -> u128 { self.total_power }
+    pub fn voting_power(&self, id: &str) -> Option<u64> { self.validators.get(id).copied() }
+    /// Weighted quorum is at least two thirds of total voting power.
+    pub fn has_quorum(&self, power: u128) -> bool {
+        power.saturating_mul(3) >= self.total_power.saturating_mul(2)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VotePhase { Prevote, Precommit }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Vote {
+    pub chain_id: u64,
+    pub height: u64,
+    pub round: u32,
+    pub phase: VotePhase,
+    pub validator_id: String,
+    /// Empty string is a nil vote and does not contribute to a block quorum.
+    pub block_hash: String,
+    pub signature: Vec<u8>,
+}
+
+pub trait VoteVerifier { fn verify(&self, vote: &Vote) -> bool; }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RoundDecision { Pending, PrevoteQuorum(String), Committed(String) }
+
+pub struct ConsensusRound {
+    chain_id: u64,
+    height: u64,
+    round: u32,
+    validators: ValidatorSet,
+    votes: BTreeMap<(VotePhase, String), String>,
+}
+
+impl ConsensusRound {
+    pub fn new(chain_id: u64, height: u64, round: u32, validators: ValidatorSet)
+        -> Result<Self, ConsensusError>
+    {
+        if height == 0 { return Err(ConsensusError::InvalidHeight); }
+        Ok(Self { chain_id, height, round, validators, votes: BTreeMap::new() })
+    }
+
+    /// Only accepts votes authenticated by the supplied verifier. Production
+    /// verification must bind chain, height, round, phase and block hash.
+    pub fn record_vote<V: VoteVerifier>(&mut self, vote: Vote, verifier: &V)
+        -> Result<RoundDecision, ConsensusError>
+    {
+        if vote.chain_id != self.chain_id { return Err(ConsensusError::WrongChain); }
+        if vote.height != self.height || vote.round != self.round {
+            return Err(ConsensusError::WrongRound);
+        }
+        if !self.validators.validators.contains_key(&vote.validator_id) {
+            return Err(ConsensusError::UnknownValidator);
+        }
+        if !verifier.verify(&vote) { return Err(ConsensusError::InvalidSignature); }
+        let key = (vote.phase, vote.validator_id.clone());
+        if self.votes.contains_key(&key) { return Err(ConsensusError::DuplicateOrEquivocatingVote); }
+        self.votes.insert(key, vote.block_hash);
+        Ok(self.decision())
+    }
+
+    pub fn decision(&self) -> RoundDecision {
+        for phase in [VotePhase::Precommit, VotePhase::Prevote] {
+            let mut powers: BTreeMap<&str, u128> = BTreeMap::new();
+            for ((vote_phase, validator_id), hash) in &self.votes {
+                if *vote_phase == phase && !hash.is_empty() {
+                    if let Some(power) = self.validators.voting_power(validator_id) {
+                        *powers.entry(hash).or_default() += power as u128;
+                    }
+                }
+            }
+            for (hash, power) in powers {
+                if self.validators.has_quorum(power) {
+                    return if phase == VotePhase::Precommit {
+                        RoundDecision::Committed(hash.to_owned())
+                    } else { RoundDecision::PrevoteQuorum(hash.to_owned()) };
+                }
+            }
+        }
+        RoundDecision::Pending
+    }
+    pub fn height(&self) -> u64 { self.height }
+    pub fn round(&self) -> u32 { self.round }
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ConsensusError {
+    #[error("validator set is empty")] EmptyValidatorSet,
+    #[error("validator id is empty")] EmptyValidatorId,
+    #[error("validator voting power must be positive")] ZeroVotingPower,
+    #[error("duplicate validator id")] DuplicateValidator,
+    #[error("total voting power overflow")] VotingPowerOverflow,
+    #[error("height must be positive")] InvalidHeight,
+    #[error("vote is for a different chain")] WrongChain,
+    #[error("vote is for a different height or round")] WrongRound,
+    #[error("vote is from an unknown validator")] UnknownValidator,
+    #[error("vote signature verification failed")] InvalidSignature,
+    #[error("validator already voted in this phase and round")] DuplicateOrEquivocatingVote,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct TestVerifier;
+    impl VoteVerifier for TestVerifier { fn verify(&self, v: &Vote) -> bool { v.signature == b"test".to_vec() } }
+    fn vote(id: &str, phase: VotePhase) -> Vote {
+        Vote { chain_id: 71, height: 1, round: 0, phase, validator_id: id.into(),
+            block_hash: "block-A".into(), signature: b"test".to_vec() }
+    }
+    fn validators() -> ValidatorSet {
+        ValidatorSet::new((1..=4).map(|n| Validator { id: format!("v{n}"), voting_power: 1 }).collect()).unwrap()
+    }
+    #[test]
+    fn three_of_four_precommits_commit() {
+        let mut r = ConsensusRound::new(71, 1, 0, validators()).unwrap();
+        for id in ["v1", "v2", "v3"] { r.record_vote(vote(id, VotePhase::Precommit), &TestVerifier).unwrap(); }
+        assert_eq!(r.decision(), RoundDecision::Committed("block-A".into()));
+    }
+    #[test]
+    fn two_of_four_is_not_quorum() {
+        let mut r = ConsensusRound::new(71, 1, 0, validators()).unwrap();
+        for id in ["v1", "v2"] { r.record_vote(vote(id, VotePhase::Precommit), &TestVerifier).unwrap(); }
+        assert_eq!(r.decision(), RoundDecision::Pending);
+    }
+    #[test]
+    fn duplicate_vote_is_rejected() {
+        let mut r = ConsensusRound::new(71, 1, 0, validators()).unwrap();
+        r.record_vote(vote("v1", VotePhase::Prevote), &TestVerifier).unwrap();
+        assert_eq!(r.record_vote(vote("v1", VotePhase::Prevote), &TestVerifier),
+            Err(ConsensusError::DuplicateOrEquivocatingVote));
+    }
+    #[test]
+    fn invalid_signature_is_rejected() {
+        let mut r = ConsensusRound::new(71, 1, 0, validators()).unwrap();
+        let mut v = vote("v1", VotePhase::Prevote); v.signature.clear();
+        assert_eq!(r.record_vote(v, &TestVerifier), Err(ConsensusError::InvalidSignature));
+    }
+}
