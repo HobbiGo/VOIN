@@ -5,7 +5,7 @@
 //! authentication, canonical transaction wire encoding and production fees
 //! remain separate release gates.
 
-use crate::{ChainConfig, ProtocolError, Transaction};
+use crate::{ChainConfig, Transaction};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -106,7 +106,7 @@ impl StateMachine {
         let mut seen_ids = BTreeSet::new();
 
         for tx in transactions {
-            tx.validate_basic(self.config.chain.chain_id).map_err(StateError::Protocol)?;
+            tx.validate_basic(self.config.chain.chain_id).map_err(|error| StateError::Protocol(error.to_string()))?;
             let tx_id = tx.id().map_err(StateError::Protocol)?;
             if !seen_ids.insert(tx_id.clone()) { return Err(StateError::DuplicateTransaction); }
             if tx.sender == tx.recipient { return Err(StateError::SelfTransfer); }
@@ -162,7 +162,7 @@ impl StateMachine {
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum StateError {
     #[error("invalid protocol transaction: {0}")]
-    Protocol(#[from] ProtocolError),
+    Protocol(String),
     #[error("account address is empty")]
     EmptyAddress,
     #[error("duplicate genesis account")]
