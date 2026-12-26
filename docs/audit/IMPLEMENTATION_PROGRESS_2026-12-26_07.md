@@ -9,6 +9,9 @@ Continue the Rust Layer-1 consensus work after adding set-bound BFT vote and quo
 - It uses rejection sampling over a 128-bit sample before mapping into cumulative validator voting power, avoiding simple modulo bias.
 - Validator iteration uses the BTreeMap ordering already used by ValidatorSet.
 - Added tests for deterministic selection under identical context and rejection of incomplete seed input.
+- Added BftProposal and ProposalContext plus verifier interfaces for proposer signature and deterministic block validation.
+- Proposal verification checks context binding, selected proposer, parent hash, block validation, proposal signature, and optional lower-round prevote QC for the same block.
+- Added tests for selected-proposer authorization, parent binding, invalid block rejection, valid lower-round QC acceptance, and insufficient-QC rejection.
 - Added sha2 as a direct dependency of voin-consensus.
 
 ## Protocol caveats
