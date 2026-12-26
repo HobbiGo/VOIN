@@ -119,6 +119,121 @@ impl ConsensusRound {
     pub fn round(&self) -> u32 { self.round }
 }
 
+
+/// Versioned-design-stage vote envelope that binds the active validator-set hash.
+/// Canonical signing bytes remain subject to the protocol RFC freeze.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BftVote {
+    pub chain_id: u64,
+    pub height: u64,
+    pub round: u32,
+    pub phase: VotePhase,
+    pub validator_set_hash: String,
+    pub validator_id: String,
+    /// Empty string is the explicit nil vote.
+    pub block_hash: String,
+    pub signature: Vec<u8>,
+}
+
+/// A quorum certificate contains one authenticated vote per validator,
+/// ordered by validator ID for deterministic in-memory representation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuorumCertificate {
+    pub chain_id: u64,
+    pub height: u64,
+    pub round: u32,
+    pub phase: VotePhase,
+    pub validator_set_hash: String,
+    pub block_hash: String,
+    pub votes: Vec<BftVote>,
+}
+
+pub trait BftVoteVerifier {
+    /// Must verify the signature over every consensus-critical BftVote field.
+    fn verify(&self, vote: &BftVote) -> bool;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BftVoteDecision {
+    Pending,
+    QuorumReached(QuorumCertificate),
+}
+
+pub struct BftVoteAccumulator {
+    chain_id: u64,
+    height: u64,
+    round: u32,
+    phase: VotePhase,
+    validator_set_hash: String,
+    validators: ValidatorSet,
+    votes: BTreeMap<String, BftVote>,
+}
+
+impl BftVoteAccumulator {
+    pub fn new(
+        chain_id: u64,
+        height: u64,
+        round: u32,
+        phase: VotePhase,
+        validator_set_hash: impl Into<String>,
+        validators: ValidatorSet,
+    ) -> Result<Self, ConsensusError> {
+        let validator_set_hash = validator_set_hash.into();
+        if height == 0 { return Err(ConsensusError::InvalidHeight); }
+        if validator_set_hash.trim().is_empty() { return Err(ConsensusError::EmptyValidatorSetHash); }
+        Ok(Self {
+            chain_id, height, round, phase, validator_set_hash, validators,
+            votes: BTreeMap::new(),
+        })
+    }
+
+    pub fn record_vote<V: BftVoteVerifier>(
+        &mut self,
+        vote: BftVote,
+        verifier: &V,
+    ) -> Result<BftVoteDecision, ConsensusError> {
+        if vote.chain_id != self.chain_id { return Err(ConsensusError::WrongChain); }
+        if vote.height != self.height || vote.round != self.round || vote.phase != self.phase {
+            return Err(ConsensusError::WrongRoundOrPhase);
+        }
+        if vote.validator_set_hash != self.validator_set_hash {
+            return Err(ConsensusError::WrongValidatorSet);
+        }
+        if !self.validators.validators.contains_key(&vote.validator_id) {
+            return Err(ConsensusError::UnknownValidator);
+        }
+        if !verifier.verify(&vote) { return Err(ConsensusError::InvalidSignature); }
+        if self.votes.contains_key(&vote.validator_id) {
+            return Err(ConsensusError::DuplicateOrEquivocatingVote);
+        }
+        self.votes.insert(vote.validator_id.clone(), vote);
+        let mut power = 0u128;
+        let mut matching = Vec::new();
+        for (validator_id, stored) in &self.votes {
+            if stored.block_hash == self.votes.values().next().map(|v| v.block_hash.as_str()).unwrap_or_default() {
+                if let Some(voting_power) = self.validators.voting_power(validator_id) {
+                    power = power.checked_add(voting_power as u128)
+                        .ok_or(ConsensusError::VotingPowerOverflow)?;
+                    matching.push(stored.clone());
+                }
+            }
+        }
+        if self.validators.has_quorum(power) {
+            let block_hash = matching.first().map(|v| v.block_hash.clone()).unwrap_or_default();
+            return Ok(BftVoteDecision::QuorumReached(QuorumCertificate {
+                chain_id: self.chain_id,
+                height: self.height,
+                round: self.round,
+                phase: self.phase,
+                validator_set_hash: self.validator_set_hash.clone(),
+                block_hash,
+                votes: matching,
+            }));
+        }
+        Ok(BftVoteDecision::Pending)
+    }
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ConsensusError {
     #[error("validator set is empty")] EmptyValidatorSet,
@@ -129,6 +244,9 @@ pub enum ConsensusError {
     #[error("height must be positive")] InvalidHeight,
     #[error("vote is for a different chain")] WrongChain,
     #[error("vote is for a different height or round")] WrongRound,
+    #[error("BFT vote is for a different round or phase")] WrongRoundOrPhase,
+    #[error("BFT vote uses a different validator-set hash")] WrongValidatorSet,
+    #[error("validator-set hash is empty")] EmptyValidatorSetHash,
     #[error("vote is from an unknown validator")] UnknownValidator,
     #[error("vote signature verification failed")] InvalidSignature,
     #[error("validator already voted in this phase and round")] DuplicateOrEquivocatingVote,
@@ -157,6 +275,46 @@ mod tests {
         assert!(!set.has_quorum(required - 1));
     }
 
+
+    struct BftTestVerifier;
+    impl BftVoteVerifier for BftTestVerifier {
+        fn verify(&self, vote: &BftVote) -> bool { vote.signature == b"valid".to_vec() }
+    }
+
+    fn bft_vote(id: &str, hash: &str) -> BftVote {
+        BftVote {
+            chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+            validator_set_hash: "set-A".into(), validator_id: id.into(),
+            block_hash: hash.into(), signature: b"valid".to_vec(),
+        }
+    }
+
+    #[test]
+    fn bft_vote_quorum_certificate_binds_validator_set_and_block() {
+        let mut acc = BftVoteAccumulator::new(71, 1, 0, VotePhase::Prevote, "set-A", validators()).unwrap();
+        assert_eq!(acc.record_vote(bft_vote("v1", "block-A"), &BftTestVerifier).unwrap(), BftVoteDecision::Pending);
+        assert_eq!(acc.record_vote(bft_vote("v2", "block-A"), &BftTestVerifier).unwrap(), BftVoteDecision::Pending);
+        let decision = acc.record_vote(bft_vote("v3", "block-A"), &BftTestVerifier).unwrap();
+        match decision {
+            BftVoteDecision::QuorumReached(qc) => {
+                assert_eq!(qc.validator_set_hash, "set-A");
+                assert_eq!(qc.block_hash, "block-A");
+                assert_eq!(qc.votes.len(), 3);
+            }
+            BftVoteDecision::Pending => panic!("expected quorum certificate"),
+        }
+    }
+
+    #[test]
+    fn bft_vote_accumulator_rejects_wrong_set_and_equivocation() {
+        let mut acc = BftVoteAccumulator::new(71, 1, 0, VotePhase::Prevote, "set-A", validators()).unwrap();
+        let mut wrong_set = bft_vote("v1", "block-A");
+        wrong_set.validator_set_hash = "set-B".into();
+        assert_eq!(acc.record_vote(wrong_set, &BftTestVerifier), Err(ConsensusError::WrongValidatorSet));
+        acc.record_vote(bft_vote("v1", "block-A"), &BftTestVerifier).unwrap();
+        assert_eq!(acc.record_vote(bft_vote("v1", "block-B"), &BftTestVerifier),
+            Err(ConsensusError::DuplicateOrEquivocatingVote));
+    }
     #[test]
     fn three_of_four_precommits_commit() {
         let mut r = ConsensusRound::new(71, 1, 0, validators()).unwrap();
