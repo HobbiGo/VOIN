@@ -59,6 +59,39 @@ impl ValidatorDaemon {
         Self::run_with_consensus_starting(config, driver, None).await
     }
 
+    /// Feature-gated deterministic development scheduler. The resolver passed here
+    /// must be a clone of the resolver already installed in the driver.
+    #[cfg(feature = "dev-consensus-harness")]
+    pub async fn run_with_consensus_scheduled<K, B>(
+        config: ValidatorRuntimeConfig,
+        driver: Arc<Mutex<PersistentConsensusDriver<K, B, crate::dev_consensus_harness::DevCommitPayloadResolver>>>,
+        fixture: crate::dev_consensus_harness::DevConsensusFixture,
+        resolver: crate::dev_consensus_harness::DevCommitPayloadResolver,
+    ) -> Result<(), ValidatorDaemonError>
+    where
+        K: ValidatorKeyProvider + 'static,
+        B: ProposalBlockVerifier + Send + Sync + 'static,
+    {
+        let initial_proposal = {
+            let guard = driver.lock().await;
+            let engine = guard.runtime().engine();
+            let context = crate::dev_consensus_harness::DevSchedulerContext {
+                chain_id: engine.chain_id(),
+                height: engine.height(),
+                round: engine.round(),
+                validator_set_hash: engine.validator_set_hash(),
+                parent_hash: guard.parent_hash(),
+                local_validator_id: guard.local_validator_id(),
+            };
+            crate::dev_consensus_harness::schedule_initial_proposal(
+                &fixture, guard.validator_set(), context, &resolver,
+            )
+            .map_err(|error| ValidatorDaemonError::ConsensusScheduler(error))?
+            .map(|proposal| (proposal.block_hash, proposal.block_data))
+        };
+        Self::run_with_consensus_starting(config, driver, initial_proposal).await
+    }
+
     /// Development-only entry point: after the peer mesh has had time to form,
     /// the selected local proposer starts one deterministic proposal.
     pub async fn run_with_consensus_starting<K, B, C>(
