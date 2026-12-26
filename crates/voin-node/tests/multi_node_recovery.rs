@@ -69,7 +69,7 @@ fn two_independent_validator_nodes_recover_same_commit_after_crash_gap() {
     let validators = validator_set();
 
     // Each node has independent durable safety, evidence, and ledger files.
-    let mut safety_a = PersistentSafetyStore::open(&unique_path("safety-a"), 71, "v1", "set-A").unwrap();
+    let mut safety_a = PersistentSafetyStore::open(unique_path("safety-a"), 71, "v1", "set-A").unwrap();
     let evidence_a_path = unique_path("evidence-a");
     let mut evidence_a = ConsensusEvidenceStore::open(&evidence_a_path, 71).unwrap();
     let ledger_a_path = unique_path("ledger-a.jsonl");
@@ -77,7 +77,7 @@ fn two_independent_validator_nodes_recover_same_commit_after_crash_gap() {
         &ledger_a_path, execution.clone(), allocations.clone(), genesis_hash, 1,
     ).unwrap();
 
-    let mut safety_b = PersistentSafetyStore::open(&unique_path("safety-b"), 71, "v2", "set-A").unwrap();
+    let mut safety_b = PersistentSafetyStore::open(unique_path("safety-b"), 71, "v2", "set-A").unwrap();
     let evidence_b_path = unique_path("evidence-b");
     let mut evidence_b = ConsensusEvidenceStore::open(&evidence_b_path, 71).unwrap();
     let ledger_b_path = unique_path("ledger-b.jsonl");
