@@ -44,11 +44,11 @@ jobs:
       - name: Build development-only consensus validator
         run: cargo build -p voin-node --features dev-consensus-harness --bin voin-dev-validator
       - name: Generate disposable four-validator identities and configs
-        run: scripts/devnet/generate-four-validator-configs.sh "$RUNNER_TEMP/voin-four-validator-devnet"
+        run: bash scripts/devnet/generate-four-validator-configs.sh "$RUNNER_TEMP/voin-four-validator-devnet"
       - name: Run four independent validator processes and verify durable commit convergence
         env:
           VOIN_DEVNET_TIMEOUT_SECONDS: "180"
-        run: scripts/devnet/run-four-validator-consensus.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet"
+        run: bash scripts/devnet/run-four-validator-consensus.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet"
       - name: Retain process logs, commit evidence, and isolated stores
         if: always()
         uses: actions/upload-artifact@v4
