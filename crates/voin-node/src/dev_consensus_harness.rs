@@ -294,6 +294,18 @@ mod tests {
     }
 
     #[test]
+    fn identical_fixture_payload_can_be_registered_by_each_isolated_validator() {
+        let first = fixture();
+        let second = fixture();
+        let resolver = DevCommitPayloadResolver::new();
+        let a = first.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver).unwrap();
+        let b = second.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver).unwrap();
+        assert_eq!(a.block_hash, b.block_hash);
+        assert_eq!(a.block_data, b.block_data);
+        assert!(resolver.contains(&a.block_hash));
+    }
+
+    #[test]
     fn verifier_rejects_changed_block_bytes_and_resolver_rejects_unknown_hash() {
         let fixture = fixture();
         let resolver = DevCommitPayloadResolver::new();
