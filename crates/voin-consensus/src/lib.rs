@@ -410,13 +410,13 @@ mod tests {
     fn bft_accumulator_counts_quorum_separately_for_each_block() {
         let mut acc = BftVoteAccumulator::new(71, 1, 0, VotePhase::Prevote, "set-A", validators()).unwrap();
         acc.record_vote(bft_vote("v1", "block-A"), &BftTestVerifier).unwrap();
-        acc.record_vote(bft_vote("v2", "block-A"), &BftTestVerifier).unwrap();
+        acc.record_vote(bft_vote("v2", "block-B"), &BftTestVerifier).unwrap();
         acc.record_vote(bft_vote("v3", "block-B"), &BftTestVerifier).unwrap();
         let decision = acc.record_vote(bft_vote("v4", "block-B"), &BftTestVerifier).unwrap();
         assert_eq!(decision, BftVoteDecision::QuorumReached(QuorumCertificate {
             chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
             validator_set_hash: "set-A".into(), block_hash: "block-B".into(),
-            votes: vec![bft_vote("v3", "block-B"), bft_vote("v4", "block-B")],
+            votes: vec![bft_vote("v2", "block-B"), bft_vote("v3", "block-B"), bft_vote("v4", "block-B")],
         }));
     }
 
