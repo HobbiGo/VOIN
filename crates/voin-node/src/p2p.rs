@@ -388,3 +388,133 @@ mod tests {
             &context(), &validators(), &verifiers()).is_ok());
     }
 }
+
+
+#[cfg(test)]
+mod byzantine_network_simulation {
+    use super::*;
+    use voin_consensus::{BftVoteAccumulator, BftVoteDecision, Validator};
+
+    struct AcceptHandshake;
+    impl PeerHandshakeVerifier for AcceptHandshake {
+        fn verify(&self, response: &PeerHandshakeResponse) -> bool {
+            response.signature == b"auth-ok"
+        }
+    }
+    struct AcceptVotes;
+    impl BftVoteVerifier for AcceptVotes {
+        fn verify(&self, vote: &BftVote) -> bool {
+            vote.signature == b"vote-ok"
+        }
+    }
+    struct AcceptProposals;
+    impl BftProposalVerifier for AcceptProposals {
+        fn verify(&self, proposal: &BftProposal) -> bool {
+            proposal.signature == b"proposal-ok"
+        }
+    }
+    struct AcceptBlocks;
+    impl ProposalBlockVerifier for AcceptBlocks {
+        fn verify_block(&self, proposal: &BftProposal) -> bool {
+            !proposal.block_data.is_empty()
+        }
+    }
+    struct AcceptRoundChanges;
+    impl RoundChangeVerifier for AcceptRoundChanges {
+        fn verify(&self, change: &RoundChange) -> bool {
+            change.signature == b"round-change-ok"
+        }
+    }
+
+    #[test]
+    fn four_peer_simulation_reaches_quorum_and_rejects_byzantine_equivocation() {
+        let validators = ValidatorSet::new((1..=4).map(|n| Validator {
+            id: format!("v{n}"), voting_power: 1,
+        }).collect()).unwrap();
+        let context = P2pConsensusContext {
+            chain_id: 71, height: 1, round: 0,
+            validator_set_hash: "set-A".into(), parent_hash: "genesis".into(),
+        };
+        let proposal = AcceptProposals;
+        let blocks = AcceptBlocks;
+        let votes = AcceptVotes;
+        let round_changes = AcceptRoundChanges;
+        let verifiers = P2pMessageVerifiers {
+            proposal: &proposal, block: &blocks, vote: &votes, round_change: &round_changes,
+        };
+
+        // Four independent authenticated peer sessions represent four nodes.
+        let mut sessions = Vec::new();
+        for n in 1..=4 {
+            let peer_id = format!("v{n}");
+            let mut manager = PeerHandshakeManager::new(71, "observer").unwrap();
+            let challenge = manager.issue_challenge(&peer_id, [n as u8; 32], [(n + 10) as u8; 32]).unwrap();
+            let response = PeerHandshakeResponse {
+                protocol_version: P2P_PROTOCOL_VERSION, chain_id: 71,
+                challenger_id: "observer".into(), responder_id: peer_id,
+                nonce: challenge.nonce, channel_binding: challenge.channel_binding,
+                signature: b"auth-ok".to_vec(),
+            };
+            sessions.push(manager.accept_response(&response, &validators, &AcceptHandshake).unwrap());
+        }
+
+        let mut accumulator = BftVoteAccumulator::new(
+            71, 1, 0, VotePhase::Prevote, "set-A", validators.clone(),
+        ).unwrap();
+
+        // Three honest validators vote for the same proposal and form 3/4 quorum.
+        for index in 0..3 {
+            let validator_id = format!("v{}", index + 1);
+            let frame = ConsensusWireFrame {
+                protocol_version: P2P_PROTOCOL_VERSION, chain_id: 71,
+                sender_id: validator_id.clone(), sequence: 1,
+                message: ConsensusWireMessage::Vote(BftVote {
+                    chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+                    validator_set_hash: "set-A".into(), validator_id,
+                    block_hash: "block-honest".into(), signature: b"vote-ok".to_vec(),
+                }),
+            };
+            let bytes = encode_frame(&frame).unwrap();
+            let accepted = sessions[index].receive_frame(&bytes, &context, &validators, &verifiers).unwrap();
+            let ConsensusWireMessage::Vote(vote) = accepted.message else { panic!("vote expected"); };
+            let decision = accumulator.record_vote(vote, &AcceptVotes).unwrap();
+            if index == 2 {
+                assert!(matches!(decision, BftVoteDecision::QuorumReached(_)));
+            }
+        }
+
+        // The fourth validator is Byzantine: its vote for a conflicting block
+        // cannot reach quorum, and a second conflicting vote is rejected.
+        let byzantine = BftVote {
+            chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+            validator_set_hash: "set-A".into(), validator_id: "v4".into(),
+            block_hash: "block-conflicting".into(), signature: b"vote-ok".to_vec(),
+        };
+        let first = ConsensusWireFrame {
+            protocol_version: P2P_PROTOCOL_VERSION, chain_id: 71,
+            sender_id: "v4".into(), sequence: 1,
+            message: ConsensusWireMessage::Vote(byzantine.clone()),
+        };
+        let accepted = sessions[3].receive_frame(
+            &encode_frame(&first).unwrap(), &context, &validators, &verifiers,
+        ).unwrap();
+        let ConsensusWireMessage::Vote(vote) = accepted.message else { panic!("vote expected"); };
+        assert!(matches!(accumulator.record_vote(vote, &AcceptVotes).unwrap(), BftVoteDecision::Pending));
+
+        let mut equivocation = byzantine;
+        equivocation.block_hash = "block-honest".into();
+        let second = ConsensusWireFrame {
+            protocol_version: P2P_PROTOCOL_VERSION, chain_id: 71,
+            sender_id: "v4".into(), sequence: 2,
+            message: ConsensusWireMessage::Vote(equivocation),
+        };
+        let accepted = sessions[3].receive_frame(
+            &encode_frame(&second).unwrap(), &context, &validators, &verifiers,
+        ).unwrap();
+        let ConsensusWireMessage::Vote(vote) = accepted.message else { panic!("vote expected"); };
+        assert!(matches!(
+            accumulator.record_vote(vote, &AcceptVotes),
+            Err(voin_consensus::ConsensusError::DuplicateOrEquivocatingVote)
+        ));
+    }
+}
