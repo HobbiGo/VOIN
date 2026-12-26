@@ -38,6 +38,7 @@ struct SafetyPayload {
     locked_block_hash: Option<String>,
     locked_round: Option<u32>,
     locked_certificate_digest: Option<String>,
+    last_round_change_certificate_digest: Option<String>,
     prevote_intent: Option<VoteIntent>,
     precommit_intent: Option<VoteIntent>,
     last_committed_block_hash: Option<String>,
@@ -110,6 +111,7 @@ impl PersistentSafetyStore {
                 locked_block_hash: None,
                 locked_round: None,
                 locked_certificate_digest: None,
+                last_round_change_certificate_digest: None,
                 prevote_intent: None,
                 precommit_intent: None,
                 last_committed_block_hash: None,
@@ -180,6 +182,7 @@ impl PersistentSafetyStore {
         if new_round <= self.state.round { return Err(SafetyStoreError::RoundRegression); }
         if certificate_digest.trim().is_empty() { return Err(SafetyStoreError::MissingCertificateEvidence); }
         self.state.round = new_round;
+        self.state.last_round_change_certificate_digest = Some(certificate_digest.to_owned());
         self.state.prevote_intent = None;
         self.state.precommit_intent = None;
         self.persist()
@@ -241,6 +244,7 @@ impl PersistentSafetyStore {
         self.state.locked_block_hash = None;
         self.state.locked_round = None;
         self.state.locked_certificate_digest = None;
+        self.state.last_round_change_certificate_digest = None;
         self.state.prevote_intent = None;
         self.state.precommit_intent = None;
         self.persist()
