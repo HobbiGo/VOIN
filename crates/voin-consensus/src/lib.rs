@@ -540,7 +540,7 @@ impl BftRoundEngine {
             match &self.locked {
                 Some((locked_round, locked_hash, _)) if proposal.block_hash != *locked_hash => {
                     match &proposal.valid_round_certificate {
-                        Some(qc) if qc.round >= *locked_round =>
+                        Some(qc) if qc.round > *locked_round =>
                             BftRoundAction::Prevote(proposal.block_hash.clone()),
                         _ => BftRoundAction::Prevote(locked_hash.clone()),
                     }
@@ -807,14 +807,14 @@ mod tests {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
         engine.enter_prevote().unwrap();
         engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
-        let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
+        let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 2,
             validator_set_hash: "set-A".into(), messages: vec![
-                round_change("v1", 1, None), round_change("v2", 1, None), round_change("v3", 1, None),
+                round_change("v1", 2, None), round_change("v2", 2, None), round_change("v3", 2, None),
             ] };
         engine.advance_round(&rc, &RoundChangeTestVerifier, &BftTestVerifier).unwrap();
-        let qc = qc_for(VotePhase::Prevote, 0, "block-B");
-        let proposer = select_weighted_proposer(&validators(), 71, 1, 1, "set-A", "genesis").unwrap();
-        let proposal = BftProposal { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(),
+        let qc = qc_for(VotePhase::Prevote, 1, "block-B");
+        let proposer = select_weighted_proposer(&validators(), 71, 1, 2, "set-A", "genesis").unwrap();
+        let proposal = BftProposal { chain_id: 71, height: 1, round: 2, validator_set_hash: "set-A".into(),
             proposer_id: proposer, parent_hash: "genesis".into(), block_hash: "block-B".into(),
             block_data: b"block-bytes".to_vec(), valid_round_certificate: Some(qc), signature: b"proposal-valid".to_vec() };
         assert_eq!(engine.decide_prevote(Some(&proposal), "genesis", &ProposalTestVerifier,
