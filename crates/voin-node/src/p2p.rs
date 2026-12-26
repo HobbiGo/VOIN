@@ -386,17 +386,19 @@ mod tests {
         s.receive_frame(&bytes, &context(), &validators(), &verifiers()).unwrap();
         assert!(matches!(s.receive_frame(&bytes, &context(), &validators(), &verifiers()),
             Err(P2pError::OutOfOrderOrReplayedFrame)));
+        // A sender may have durably reserved an outbound sequence before a
+        // failed socket write. A higher inbound sequence is therefore valid.
         let mut skipped = frame.clone(); skipped.sequence = 3;
-        assert!(matches!(s.receive_frame(&encode_frame(&skipped).unwrap(), &context(), &validators(), &verifiers()),
-            Err(P2pError::OutOfOrderOrReplayedFrame)));
-        let mut wrong = frame.clone(); wrong.sequence = 2; wrong.sender_id = "v4".into();
+        s.receive_frame(&encode_frame(&skipped).unwrap(), &context(), &validators(), &verifiers()).unwrap();
+        assert_eq!(s.last_sequence(), 3);
+        let mut wrong = frame.clone(); wrong.sequence = 4; wrong.sender_id = "v4".into();
         assert!(matches!(s.receive_frame(&encode_frame(&wrong).unwrap(), &context(), &validators(), &verifiers()),
             Err(P2pError::PeerIdentityMismatch)));
-        let mut invalid = frame; invalid.sequence = 2;
+        let mut invalid = frame; invalid.sequence = 4;
         if let ConsensusWireMessage::Vote(v) = &mut invalid.message { v.signature = b"bad".to_vec(); }
         assert!(matches!(s.receive_frame(&encode_frame(&invalid).unwrap(), &context(), &validators(), &verifiers()),
             Err(P2pError::InvalidConsensusSignature)));
-        assert_eq!(s.last_sequence(), 1);
+        assert_eq!(s.last_sequence(), 3);
     }
 
     #[test]
