@@ -463,7 +463,7 @@ mod byzantine_network_simulation {
         ).unwrap();
 
         // Three honest validators vote for the same proposal and form 3/4 quorum.
-        for index in 0..3 {
+        for (index, session) in sessions.iter_mut().enumerate().take(3) {
             let validator_id = format!("v{}", index + 1);
             let frame = ConsensusWireFrame {
                 protocol_version: P2P_PROTOCOL_VERSION, chain_id: 71,
@@ -475,7 +475,7 @@ mod byzantine_network_simulation {
                 }),
             };
             let bytes = encode_frame(&frame).unwrap();
-            let accepted = sessions[index].receive_frame(&bytes, &context, &validators, &verifiers).unwrap();
+            let accepted = session.receive_frame(&bytes, &context, &validators, &verifiers).unwrap();
             let ConsensusWireMessage::Vote(vote) = accepted.message else { panic!("vote expected"); };
             let decision = accumulator.record_vote(vote, &AcceptVotes).unwrap();
             if index == 2 {
