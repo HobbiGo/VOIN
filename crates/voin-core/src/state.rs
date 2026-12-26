@@ -46,6 +46,22 @@ pub struct StateTransition {
     pub total_supply: u64,
 }
 
+/// Versioned logical state checkpoint payload. Disk framing, atomic file
+/// replacement and block-height binding belong to the node storage layer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StateSnapshot {
+    pub version: u16,
+    pub chain_id: u64,
+    pub protocol_version: u16,
+    pub fee_per_transaction: u64,
+    pub max_supply: u64,
+    pub accounts: BTreeMap<String, AccountState>,
+    pub total_supply: u64,
+    pub state_root: String,
+}
+
+pub const STATE_SNAPSHOT_VERSION: u16 = 1;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StateMachine {
     config: ExecutionConfig,
@@ -156,6 +172,61 @@ impl StateMachine {
         Ok(StateTransition { receipts, state_root: root, total_supply })
     }
 
+    /// Produces a versioned logical checkpoint. This is not yet a disk snapshot.
+    pub fn to_snapshot(&self) -> StateSnapshot {
+        StateSnapshot {
+            version: STATE_SNAPSHOT_VERSION,
+            chain_id: self.config.chain.chain_id,
+            protocol_version: self.config.chain.protocol_version,
+            fee_per_transaction: self.config.fee_per_transaction,
+            max_supply: self.config.max_supply,
+            accounts: self.accounts.clone(),
+            total_supply: self.total_supply,
+            state_root: self.state_root(),
+        }
+    }
+
+    /// Restores a logical checkpoint only when its configuration, supply and
+    /// recomputed state root match the caller's trusted chain configuration.
+    pub fn from_snapshot(
+        config: ExecutionConfig,
+        snapshot: StateSnapshot,
+    ) -> Result<Self, StateError> {
+        if snapshot.version != STATE_SNAPSHOT_VERSION {
+            return Err(StateError::UnsupportedSnapshotVersion(snapshot.version));
+        }
+        if snapshot.chain_id != config.chain.chain_id
+            || snapshot.protocol_version != config.chain.protocol_version
+            || snapshot.fee_per_transaction != config.fee_per_transaction
+            || snapshot.max_supply != config.max_supply
+        {
+            return Err(StateError::SnapshotConfigMismatch);
+        }
+
+        let mut computed_supply = 0u64;
+        for (address, account) in &snapshot.accounts {
+            if address.trim().is_empty() {
+                return Err(StateError::EmptyAddress);
+            }
+            computed_supply = computed_supply
+                .checked_add(account.balance)
+                .ok_or(StateError::ArithmeticOverflow)?;
+        }
+        if computed_supply != snapshot.total_supply || computed_supply > config.max_supply {
+            return Err(StateError::SnapshotSupplyMismatch);
+        }
+
+        let state = Self {
+            config,
+            accounts: snapshot.accounts,
+            total_supply: snapshot.total_supply,
+        };
+        if state.state_root() != snapshot.state_root {
+            return Err(StateError::SnapshotRootMismatch);
+        }
+        Ok(state)
+    }
+
     pub fn accounts(&self) -> &BTreeMap<String, AccountState> { &self.accounts }
 }
 
@@ -181,6 +252,14 @@ pub enum StateError {
     DuplicateTransaction,
     #[error("computed state root does not match block header")]
     StateRootMismatch,
+    #[error("unsupported state snapshot version: {0}")]
+    UnsupportedSnapshotVersion(u16),
+    #[error("state snapshot configuration does not match the active chain")]
+    SnapshotConfigMismatch,
+    #[error("state snapshot supply does not match its account balances")]
+    SnapshotSupplyMismatch,
+    #[error("state snapshot root does not match its account data")]
+    SnapshotRootMismatch,
 }
 
 #[cfg(test)]
@@ -233,6 +312,36 @@ mod tests {
             Err(StateError::StateRootMismatch)
         );
         assert_eq!(s.state_root(), before);
+    }
+
+    #[test]
+    fn state_snapshot_round_trip_checks_configuration_and_integrity() {
+        let original = state();
+        let snapshot = original.to_snapshot();
+        let restored = StateMachine::from_snapshot(
+            ExecutionConfig::new(ChainConfig::new(71), 2, 1_000),
+            snapshot.clone(),
+        ).unwrap();
+        assert_eq!(restored.state_root(), original.state_root());
+        assert_eq!(restored.total_supply(), original.total_supply());
+
+        let mut wrong_root = snapshot.clone();
+        wrong_root.state_root = "tampered".into();
+        assert_eq!(
+            StateMachine::from_snapshot(
+                ExecutionConfig::new(ChainConfig::new(71), 2, 1_000),
+                wrong_root,
+            ),
+            Err(StateError::SnapshotRootMismatch)
+        );
+
+        assert_eq!(
+            StateMachine::from_snapshot(
+                ExecutionConfig::new(ChainConfig::new(72), 2, 1_000),
+                snapshot,
+            ),
+            Err(StateError::SnapshotConfigMismatch)
+        );
     }
 
     #[test]
