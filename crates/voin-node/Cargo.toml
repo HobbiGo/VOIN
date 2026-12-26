@@ -1,3 +1,7 @@
+[features]
+default = []
+dev-consensus-harness = []
+
 [package]
 name = "voin-node"
 version = "0.1.0"
