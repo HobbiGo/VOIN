@@ -17,6 +17,7 @@ use crate::{
     consensus_runtime::{PersistentBftError, PersistentBftRuntime},
     p2p::{AuthenticatedPeerSession, ConsensusWireMessage, P2pConsensusContext, P2pMessageVerifiers},
     validator_keys::{ProviderBackedConsensusCrypto, ValidatorKeyError, ValidatorKeyProvider},
+    round_change_intent::{sign_round_change_persistently, PersistentRoundChangeIntentStore, RoundChangeIntentError},
 };
 
 pub struct CommitPayload {
@@ -49,6 +50,7 @@ where
     precommit_accumulator: BftVoteAccumulator,
     committed: bool,
     round_changes: BTreeMap<String, RoundChange>,
+    round_change_intent: Option<PersistentRoundChangeIntentStore>,
 }
 
 impl<K, B, C> PersistentConsensusDriver<K, B, C>
@@ -85,11 +87,46 @@ where
             runtime, crypto, block_verifier, commit_resolver, validators, parent_hash,
             prevote_accumulator, precommit_accumulator, committed: false,
             round_changes: BTreeMap::new(),
+            round_change_intent: None,
         })
     }
 
     pub fn runtime(&self) -> &PersistentBftRuntime { &self.runtime }
     pub fn is_committed(&self) -> bool { self.committed }
+
+    /// Attach a dedicated durable store for local round-change signing intents.
+    /// The store is separate from the legacy safety-record schema to avoid an
+    /// unsafe in-place record migration.
+    pub fn attach_round_change_intent_store(&mut self, store: PersistentRoundChangeIntentStore) {
+        self.round_change_intent = Some(store);
+    }
+
+    /// Persist-before-sign a local round-change and return it for broadcast.
+    /// A scheduler may call this after its protocol timeout has been reached.
+    pub fn sign_local_round_change(
+        &mut self,
+        target_round: u32,
+        highest_prevote_qc: Option<QuorumCertificate>,
+    ) -> Result<ConsensusWireMessage, ConsensusDriverError> {
+        self.ensure_active()?;
+        let engine = self.runtime.engine();
+        if target_round <= engine.round() {
+            return Err(ConsensusDriverError::InvalidLocalRoundChange);
+        }
+        let message = RoundChange {
+            chain_id: engine.chain_id(),
+            height: engine.height(),
+            target_round,
+            validator_set_hash: engine.validator_set_hash().to_owned(),
+            validator_id: self.crypto.provider().local_validator_id().to_owned(),
+            highest_prevote_qc,
+            signature: Vec::new(),
+        };
+        let store = self.round_change_intent.as_mut()
+            .ok_or(ConsensusDriverError::RoundChangeIntentStoreNotConfigured)?;
+        let signed = sign_round_change_persistently(store, self.crypto.provider(), message)?;
+        Ok(ConsensusWireMessage::RoundChange(signed))
+    }
 
     /// Build and sign a proposal when this validator is the deterministic
     /// proposer for the current height and round.
@@ -381,4 +418,10 @@ pub enum ConsensusDriverError {
     DuplicateRoundChange,
     #[error("round-change quorum power overflow")]
     VotingPowerOverflow,
+    #[error(transparent)]
+    RoundChangeIntent(#[from] RoundChangeIntentError),
+    #[error("persistent local round-change intent store is not configured")]
+    RoundChangeIntentStoreNotConfigured,
+    #[error("local round-change target must be greater than the current round")]
+    InvalidLocalRoundChange,
 }
