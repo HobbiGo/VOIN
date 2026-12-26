@@ -144,6 +144,14 @@ impl ConsensusEvidenceStore {
         }
     }
 
+    /// Locate a durable commit QC by its consensus coordinates and block hash.
+    pub fn find_commit_qc(&self, height: u64, block_hash: &str) -> Option<(&str, &QuorumCertificate)> {
+        self.payload.records.iter().find_map(|record| match &record.evidence {
+            ConsensusEvidence::CommitQc(qc) if qc.height == height && qc.block_hash == block_hash =>
+                Some((record.digest.as_str(), qc)),
+            _ => None,
+        })
+    }
     fn insert(&mut self, evidence: ConsensusEvidence) -> Result<String, EvidenceStoreError> {
         if self.poisoned { return Err(EvidenceStoreError::Poisoned); }
         let digest = evidence_digest(&evidence)?;
