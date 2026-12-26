@@ -456,7 +456,7 @@ mod tests {
             &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Ok(()));
         let mut wrong_parent = proposal.clone();
         wrong_parent.parent_hash = "other".into();
-        assert_eq!(verify_bft_proposal(&wrong_parent, 71, 1, 0, "set-A", "genesis", &set,
+        assert_eq!(verify_bft_proposal(&wrong_parent, &ProposalContext { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(), parent_hash: "genesis".into() }, &set,
             &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::WrongProposalParent));
     }
 
