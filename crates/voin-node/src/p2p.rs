@@ -503,7 +503,9 @@ mod byzantine_network_simulation {
             &encode_frame(&first).unwrap(), &context, &validators, &verifiers,
         ).unwrap();
         let ConsensusWireMessage::Vote(vote) = accepted.message else { panic!("vote expected"); };
-        assert!(matches!(accumulator.record_vote(vote, &AcceptVotes).unwrap(), BftVoteDecision::Pending));
+        let decision = accumulator.record_vote(vote, &AcceptVotes).unwrap();
+        assert!(matches!(decision, BftVoteDecision::QuorumReached(ref qc)
+            if qc.block_hash == "block-honest"));
 
         let mut equivocation = byzantine;
         equivocation.block_hash = "block-honest".into();
