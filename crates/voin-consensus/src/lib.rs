@@ -588,7 +588,7 @@ impl BftRoundEngine {
         if let Some(qc) = highest {
             if !qc.block_hash.is_empty() {
                 match &self.locked {
-                    Some((locked_round, locked_hash, _)) if qc.round < *locked_round => {},
+                    Some((locked_round, _locked_hash, _)) if qc.round < *locked_round => {},
                     Some((locked_round, locked_hash, _))
                         if qc.round == *locked_round && qc.block_hash != *locked_hash =>
                         return Err(ConsensusError::LockConflict),
