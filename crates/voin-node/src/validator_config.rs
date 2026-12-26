@@ -226,6 +226,8 @@ pub enum ValidatorConfigError {
     PrivateKeyPermissions,
     #[error("persistent data directory path is invalid")]
     InvalidDataDirectory,
+    #[error("health endpoint must bind to a loopback address")]
+    InvalidHealthListenAddress,
     #[error("validator configuration I/O error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -245,6 +247,7 @@ mod tests {
             validator_id: "validator-1".into(),
             validator_set_hash: "set-v1".into(),
             listen_addr: "127.0.0.1:9711".parse().unwrap(),
+            health_listen_addr: None,
             data_dir: PathBuf::from("/tmp/voin-test"),
             genesis_hash: "genesis".into(),
             genesis_timestamp_ms: 1,
