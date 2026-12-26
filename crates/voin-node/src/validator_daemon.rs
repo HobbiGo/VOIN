@@ -92,8 +92,8 @@ impl ValidatorDaemon {
         Self::run_with_consensus_starting(config, driver, initial_proposal).await
     }
 
-    /// Development-only entry point: after the peer mesh has had time to form,
-    /// the selected local proposer starts one deterministic proposal.
+    /// Development-only entry point: the selected proposer waits for an authenticated
+    /// remote voting-power quorum before starting the deterministic proposal.
     pub async fn run_with_consensus_starting<K, B, C>(
         config: ValidatorRuntimeConfig,
         driver: Arc<Mutex<PersistentConsensusDriver<K, B, C>>>,
@@ -124,21 +124,39 @@ impl ValidatorDaemon {
         // completed mutual-TLS + authenticated PeerHello with this process.
         let peer_ready_ids = Arc::new(Mutex::new(BTreeSet::<String>::new()));
         let peer_ready_notify = Arc::new(Notify::new());
-        let expected_peer_ids = config.peers.iter().map(|peer| peer.validator_id.clone()).collect::<BTreeSet<_>>();
+        let total_power: u128 = config.validators.iter().map(|validator| validator.voting_power as u128).sum();
+        let local_power = config.validators.iter()
+            .find(|validator| validator.id == config.validator_id)
+            .map(|validator| validator.voting_power as u128)
+            .ok_or(ValidatorDaemonError::ConsensusContextMismatch)?;
+        // Match ValidatorSet::has_quorum: the proposer plus authenticated peers
+        // must represent at least ceil(2/3) of configured voting power.
+        let required_remote_power = (total_power - total_power / 3).saturating_sub(local_power);
+        let peer_power = config.peers.iter().map(|peer| {
+            let power = config.validators.iter()
+                .find(|validator| validator.id == peer.validator_id)
+                .map(|validator| validator.voting_power as u128)
+                .unwrap_or(0);
+            (peer.validator_id.clone(), power)
+        }).collect::<std::collections::BTreeMap<_, _>>();
         if let Some((block_hash, block_data)) = initial_proposal {
             let proposal_driver = Arc::clone(&driver);
             let proposal_tx = broadcast_tx.clone();
             let ready_ids = Arc::clone(&peer_ready_ids);
             let ready_notify = Arc::clone(&peer_ready_notify);
-            let expected_ids = expected_peer_ids.clone();
+            let required_power = required_remote_power;
+            let peer_power = peer_power.clone();
             tokio::spawn(async move {
                 loop {
                     let notified = ready_notify.notified();
-                    let all_authenticated = {
+                    let authenticated_power = {
                         let connected = ready_ids.lock().await;
-                        expected_ids.iter().all(|peer_id| connected.contains(peer_id))
+                        connected.iter()
+                            .filter_map(|peer_id| peer_power.get(peer_id))
+                            .copied()
+                            .sum::<u128>()
                     };
-                    if all_authenticated { break; }
+                    if authenticated_power >= required_power { break; }
                     notified.await;
                 }
                 let messages = {
@@ -194,7 +212,7 @@ impl ValidatorDaemon {
                                 Ok(()) => {
                                     reconnect_backoff.reset();
                                     ready_ids.lock().await.insert(peer.validator_id.clone());
-                                    ready_notify.notify_waiters();
+                                    ready_notify.notify_one();
                                     let rx = tx.subscribe();
                                     health.peer_connected();
                                     if let Err(error) = serve_consensus_peer(
@@ -202,6 +220,8 @@ impl ValidatorDaemon {
                                     ).await {
                                         eprintln!("consensus_peer_disconnected remote={} error={error}", peer.validator_id);
                                     }
+                                    ready_ids.lock().await.remove(&peer.validator_id);
+                                    ready_notify.notify_one();
                                     health.peer_disconnected();
                                 }
                                 Err(error) => {
@@ -238,7 +258,7 @@ impl ValidatorDaemon {
                 match authenticate_peer(&config, &peer_id, &mut stream).await {
                     Ok(()) => {
                         ready_ids.lock().await.insert(peer_id.clone());
-                        ready_notify.notify_waiters();
+                        ready_notify.notify_one();
                         let rx = tx.subscribe();
                         health.peer_connected();
                         if let Err(error) = serve_consensus_peer(
@@ -246,6 +266,8 @@ impl ValidatorDaemon {
                         ).await {
                             eprintln!("consensus_peer_disconnected remote={} error={error}", peer_id);
                         }
+                        ready_ids.lock().await.remove(&peer_id);
+                        ready_notify.notify_one();
                         health.peer_disconnected();
                     }
                     Err(error) => {
