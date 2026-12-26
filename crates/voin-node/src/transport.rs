@@ -104,6 +104,17 @@ pub async fn connect_mutual_tls(
 }
 
 impl TlsPeerStream {
+    /// SHA-256 fingerprint of the authenticated remote TLS leaf certificate.
+    /// The caller must map this fingerprint to an active validator-set entry.
+    pub fn peer_certificate_der(&self) -> Result<&[u8], TlsTransportError> {
+        let certificates = match self {
+            Self::Inbound(stream) => stream.get_ref().1.peer_certificates(),
+            Self::Outbound(stream) => stream.get_ref().1.peer_certificates(),
+        };
+        certificates.and_then(|items| items.first().map(|cert| cert.as_ref()))
+            .ok_or(TlsTransportError::MissingPeerCertificate)
+    }
+
     /// Exporter-derived channel binding. Feed this into the VOIN signed peer
     /// handshake; never replace it with a caller-generated random constant.
     pub fn channel_binding(&self) -> Result<[u8; 32], TlsTransportError> {
@@ -205,6 +216,8 @@ pub enum TlsTransportError {
     EmptyTrustStore,
     #[error("private key file contains no supported private key")]
     MissingPrivateKey,
+    #[error("mutual TLS session has no authenticated peer certificate")]
+    MissingPeerCertificate,
     #[error("TLS server name is invalid")]
     InvalidServerName,
     #[error("transport frame is empty or exceeds the configured limit")]
