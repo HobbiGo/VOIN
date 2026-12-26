@@ -401,17 +401,27 @@ Add dependency auditing, secret scanning, static analysis, reproducible build ch
 | Value-bearing bridge/AI settlement | Independent threat model, caps, audits, recovery drills, explicit authorization |
 | Mainnet | External protocol/crypto audit, no unresolved critical/high findings, reproducible release, validator diversity, governance and incident readiness |
 
-## 14. Implementation roadmap
+## 14. Implementation roadmap — foundation first
 
-1. **Foundation freeze:** publish this blueprint; create RFC process; document current code and known gaps.
-2. **Protocol specification:** finalize canonical encoding, transaction/block formats, account/state model, and crypto suite registry.
-3. **Consensus completion:** specify and implement proposer, rounds, locks, validator-set transitions, finality certificates, and evidence/slashing.
-4. **Node durability and P2P:** full block/state storage, snapshots, authenticated networking, crash recovery, multi-process testnet.
-5. **Execution and RPC:** deterministic execution, resource metering, stable RPC, wallet SDK, indexer and explorer.
-6. **PQC migration:** standardized ML-DSA integration, key/address migration, hybrid transition if approved, downgrade tests and audit.
-7. **AI Network devnet:** provider registry, job lifecycle, isolated agents, verification policies, settlement adapter.
-8. **Multi-chain observation:** read-only adapters and proof verification; only later consider capped value transfer.
-9. **Independent review and staged release:** private devnet, public testnet, audit remediation, mainnet readiness decision.
+The delivery order is governed by the repository README and the [Repository Governance and Foundation-First Execution Plan](REPOSITORY_GOVERNANCE_AND_FOUNDATION_PLAN.md). The complete Layer-1 foundation must pass its readiness decision before supporting ecosystem systems are promoted to production.
+
+1. **Baseline and repository audit:** confirm `main` as source of truth, classify active/legacy/separate components, map dependencies, and record current evidence.
+2. **Protocol specification:** finalize protocol identity, canonical encoding, transaction/action and block formats, account/state model, hash/domain registry, resource limits, versioning, and conformance vectors through accepted RFCs.
+3. **Cryptographic foundation:** integrate reviewed signature/verifier interfaces, key lifecycle, crypto agility, downgrade resistance, and standardized post-quantum evaluation/migration design.
+4. **Deterministic core:** finalize core types, validation, execution semantics, receipts, errors, and reproducible state transitions.
+5. **Durable node storage:** persist complete block bodies and state with checksums, atomic commits, snapshots, recovery, and fault tests.
+6. **Consensus safety:** complete proposal validation, leader/round/lock/commit rules, authenticated votes, validator-set transitions, and adversarial safety testing.
+7. **Validator networking and operations:** authenticated peer transport, discovery, synchronization, bounded gossip, observability, and operational recovery.
+8. **Execution interfaces and private testnet review:** complete deterministic execution, metering, versioned node APIs, multi-process testnet, load/fault tests, independent review, and remediation.
+9. **L1 foundation readiness decision:** formally assess Orders 1–8, security findings, reproducible builds, key recovery, runbooks, governance, and operational evidence. This gate does not itself authorize mainnet.
+
+Only after Order 9 passes may the following supporting ecosystem milestones be promoted beyond research/interface design:
+
+10. **Wallet, SDK, RPC, explorer, and indexer:** build versioned clients and rebuildable read services outside the consensus trust boundary.
+11. **VOIN original innovation and AI Network:** implement VOIN Adaptive Cryptography, Proof Framework, Hybrid Identity, Secure Migration, and Verifiable Compute integrations; build off-chain AI providers, isolated jobs, verification policies, metering, and settlement.
+12. **Multi-chain and application ecosystem:** add separately reviewed interoperability and, if approved, capped bridge value transfer; then integrate communication, connected devices, creator services, and AR/VR/XR applications.
+
+Real-time voice/video, spatial media, raw sensor streams, and AI workloads remain off-chain on purpose-built infrastructure. VOIN Layer-1 provides trust, identity, authorization, verification, and settlement functions; it is not the media transport or general-purpose AI compute layer.
 
 Work must proceed through tested milestones. Do not build AI or bridge functionality by weakening or bypassing Layer-1 validation.
 
