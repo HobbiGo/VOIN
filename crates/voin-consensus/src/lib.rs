@@ -559,8 +559,10 @@ impl BftRoundEngine {
             return Ok(BftRoundAction::RequestRoundChange(
                 self.round.checked_add(1).ok_or(ConsensusError::RoundOverflow)?));
         }
-        if self.locked.as_ref().map(|(_, hash, _)| hash.as_str()) != Some(qc.block_hash.as_str()) {
-            return Err(ConsensusError::CommitWithoutMatchingLock);
+        if let Some((_, locked_hash, _)) = &self.locked {
+            if locked_hash != &qc.block_hash {
+                return Err(ConsensusError::ConflictingCommitWithLocalLock);
+            }
         }
         let block_hash = qc.block_hash.clone();
         self.committed = Some((block_hash.clone(), qc));
@@ -635,7 +637,7 @@ pub enum ConsensusError {
     #[error("conflicting valid-round certificates at the same round")] ConflictingValidRoundCertificates,
     #[error("invalid BFT round state transition")] InvalidRoundTransition,
     #[error("round change conflicts with the persisted lock")] LockConflict,
-    #[error("commit certificate does not match the locked block")] CommitWithoutMatchingLock,
+    #[error("verified commit conflicts with the local safety lock")] ConflictingCommitWithLocalLock,
     #[error("consensus height is already committed")] AlreadyCommitted,
     #[error("round counter overflow")] RoundOverflow,
 }
@@ -758,13 +760,25 @@ mod tests {
         assert_eq!(engine.committed_block(), Some("block-A"));
     }
 
+
+    #[test]
+    fn verified_precommit_qc_commits_even_without_a_local_lock() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        engine.enter_prevote().unwrap();
+        engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, ""), &BftTestVerifier).unwrap();
+        assert_eq!(engine.locked_block(), None);
+        assert_eq!(engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, "block-A"), &BftTestVerifier).unwrap(),
+            BftRoundAction::Commit("block-A".into()));
+        assert_eq!(engine.committed_block(), Some("block-A"));
+    }
+
     #[test]
     fn round_engine_rejects_precommit_without_matching_lock() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
         engine.enter_prevote().unwrap();
         engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
         assert_eq!(engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, "block-B"), &BftTestVerifier),
-            Err(ConsensusError::CommitWithoutMatchingLock));
+            Err(ConsensusError::ConflictingCommitWithLocalLock));
     }
 
     #[test]
