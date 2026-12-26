@@ -21,6 +21,7 @@ use crate::{
     ledger::NodeLedger,
     transport::{connect_mutual_tls, MutualTlsServer, TlsPeerStream, TlsTransportError},
     validator_config::{ValidatorConfigError, ValidatorRuntimeConfig},
+    peer_supervision::PeerReconnectBackoff,
 };
 
 const PEER_HELLO_PROTOCOL_VERSION: u16 = 1;
@@ -71,6 +72,7 @@ impl ValidatorDaemon {
             let driver = Arc::clone(&driver);
             let tx = broadcast_tx.clone();
             tokio::spawn(async move {
+                let mut reconnect_backoff = PeerReconnectBackoff::default();
                 loop {
                     match connect_mutual_tls(
                         peer.address, &peer.server_name,
@@ -80,6 +82,7 @@ impl ValidatorDaemon {
                         Ok(mut stream) => {
                             match authenticate_peer(&config, &peer.validator_id, &mut stream).await {
                                 Ok(()) => {
+                                    reconnect_backoff.reset();
                                     let rx = tx.subscribe();
                                     if let Err(error) = serve_consensus_peer(
                                         stream, &peer.validator_id, &config, driver.clone(), tx.clone(), rx,
@@ -92,7 +95,7 @@ impl ValidatorDaemon {
                         }
                         Err(error) => eprintln!("consensus_peer_connect_retry remote={} error={error}", peer.validator_id),
                     }
-                    sleep(Duration::from_secs(2)).await;
+                    sleep(reconnect_backoff.next_delay()).await;
                 }
             });
         }
