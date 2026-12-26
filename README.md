@@ -95,9 +95,8 @@ A milestone is complete only when all of the following are true:
 - The README/status documents accurately reflect what is implemented and what remains.
 - The next milestone's prerequisites are demonstrably satisfied.
 
-**Immediate next milestone: Order 1 — Protocol RFC and wire-format freeze.**
-Do not jump directly to AI Network, bridges, token launch, or mainnet operations before
-the L1 protocol foundations and their test gates are complete.
+**Active milestone: Order 1 — Protocol RFC and wire-format freeze (Draft 0.1 started).**
+The working RFC is [VOIN Protocol RFC 0001](docs/rfcs/VOIN_PROTOCOL_RFC_0001.md). The wire format is not frozen: decisions D1–D9 and conformance vectors remain open. Do not jump directly to AI Network, bridges, token launch, or mainnet operations before the L1 protocol foundations and their test gates are complete.
 
 ## Project structure
 
@@ -167,6 +166,7 @@ node-local storage.
 ## Development documents
 
 - [VOIN Master Technical Blueprint v1.0](docs/VOIN_MASTER_TECHNICAL_BLUEPRINT_v1.0.md) — authoritative integrated ecosystem architecture and implementation roadmap.
+- [VOIN Protocol RFC 0001](docs/rfcs/VOIN_PROTOCOL_RFC_0001.md) — active draft for protocol identity, transaction envelope, canonical encoding, hashes, and wire-format freeze.
 - [Rust L1 foundation](docs/RUST_L1_FOUNDATION.md)
 - [Consensus and validator testnet milestone](docs/CONSENSUS_VALIDATOR_TESTNET.md)
 - [Security release gates](docs/SECURITY_RELEASE_GATES.md)
