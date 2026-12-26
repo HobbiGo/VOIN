@@ -94,7 +94,7 @@ impl DiskSnapshotStore {
         let canonical = serde_json::to_vec(&payload).map_err(DiskSnapshotError::Json)?;
         let envelope = SnapshotEnvelope { payload, checksum: checksum(&canonical) };
         let mut bytes = serde_json::to_vec(&envelope).map_err(DiskSnapshotError::Json)?;
-        bytes.push(b'\\n');
+        bytes.push(b'\n');
 
         let temp_path = self.path.with_extension(format!("snapshot.tmp.{}", std::process::id()));
         let mut temp = OpenOptions::new()
