@@ -1,0 +1,234 @@
+//! Persistent BFT consensus coordinator.
+//!
+//! This component drives proposal -> prevote -> prevote QC -> precommit ->
+//! precommit QC -> durable block commit. It is transport-independent; the
+//! validator daemon is responsible for authenticated peer sessions and
+//! broadcasting the returned messages.
+
+use std::{collections::BTreeMap, sync::Arc};
+
+use thiserror::Error;
+use voin_consensus::{
+    BftVote, BftVoteAccumulator, BftVoteDecision, ConsensusError, ProposalBlockVerifier,
+    QuorumCertificate, ValidatorSet, VotePhase,
+};
+use voin_core::{Block, signature::{AccountSignaturePolicy, SignedTransaction}};
+use crate::{
+    consensus_runtime::{PersistentBftError, PersistentBftRuntime},
+    p2p::ConsensusWireMessage,
+    validator_keys::{ProviderBackedConsensusCrypto, ValidatorKeyError, ValidatorKeyProvider},
+};
+
+pub struct CommitPayload {
+    pub block: Block,
+    pub signed_transactions: Vec<SignedTransaction>,
+    pub signature_policies: BTreeMap<String, AccountSignaturePolicy>,
+    pub next_validator_set_hash: String,
+}
+
+/// Resolves a block certified by a precommit QC into the exact execution
+/// payload. Implementations must not trust a block merely because a QC exists;
+/// NodeLedger performs authenticated transaction verification during commit.
+pub trait CommitPayloadResolver: Send + Sync {
+    fn resolve(&self, block_hash: &str) -> Result<CommitPayload, String>;
+}
+
+pub struct PersistentConsensusDriver<K, B, C>
+where
+    K: ValidatorKeyProvider,
+    B: ProposalBlockVerifier,
+    C: CommitPayloadResolver,
+{
+    runtime: PersistentBftRuntime,
+    crypto: ProviderBackedConsensusCrypto<K>,
+    block_verifier: B,
+    commit_resolver: C,
+    validators: ValidatorSet,
+    parent_hash: String,
+    prevote_accumulator: BftVoteAccumulator,
+    precommit_accumulator: BftVoteAccumulator,
+    committed: bool,
+}
+
+impl<K, B, C> PersistentConsensusDriver<K, B, C>
+where
+    K: ValidatorKeyProvider,
+    B: ProposalBlockVerifier,
+    C: CommitPayloadResolver,
+{
+    pub fn new(
+        runtime: PersistentBftRuntime,
+        provider: Arc<K>,
+        block_verifier: B,
+        commit_resolver: C,
+        validators: ValidatorSet,
+        parent_hash: String,
+    ) -> Result<Self, ConsensusDriverError> {
+        let crypto = ProviderBackedConsensusCrypto::new(provider)?;
+        let engine = runtime.engine();
+        if engine.chain_id() != runtime.safety().chain_id()
+            || engine.validator_set_hash() != runtime.safety().validator_set_hash()
+            || parent_hash.trim().is_empty()
+        {
+            return Err(ConsensusDriverError::ContextMismatch);
+        }
+        let prevote_accumulator = BftVoteAccumulator::new(
+            engine.chain_id(), engine.height(), engine.round(), VotePhase::Prevote,
+            engine.validator_set_hash(), validators.clone(),
+        )?;
+        let precommit_accumulator = BftVoteAccumulator::new(
+            engine.chain_id(), engine.height(), engine.round(), VotePhase::Precommit,
+            engine.validator_set_hash(), validators.clone(),
+        )?;
+        Ok(Self {
+            runtime, crypto, block_verifier, commit_resolver, validators, parent_hash,
+            prevote_accumulator, precommit_accumulator, committed: false,
+        })
+    }
+
+    pub fn runtime(&self) -> &PersistentBftRuntime { &self.runtime }
+    pub fn is_committed(&self) -> bool { self.committed }
+
+    /// Accept a proposal, run lock-aware engine validation, persist local vote
+    /// intent, sign the prevote, and return it for peer broadcast.
+    pub fn handle_proposal(
+        &mut self,
+        proposal: &voin_consensus::BftProposal,
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        self.ensure_active()?;
+        let action = self.runtime.decide_prevote(
+            Some(proposal), &self.parent_hash, &self.crypto, &self.block_verifier, &self.crypto,
+        )?;
+        let block_hash = match action {
+            voin_consensus::BftRoundAction::Prevote(hash) => hash,
+            voin_consensus::BftRoundAction::PrevoteNil => String::new(),
+            _ => return Err(ConsensusDriverError::UnexpectedRoundAction),
+        };
+        let vote = self.sign_local_vote(VotePhase::Prevote, &block_hash)?;
+        let mut messages = vec![ConsensusWireMessage::Vote(vote.clone())];
+        self.record_local_vote(vote, &mut messages)?;
+        Ok(messages)
+    }
+
+    /// Accept an authenticated vote. A prevote quorum is durably recorded as
+    /// a lock before the local precommit is signed. A precommit quorum commits
+    /// the resolved block through PersistentBftRuntime and NodeLedger.
+    pub fn handle_vote(
+        &mut self,
+        vote: BftVote,
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        self.ensure_active()?;
+        let phase = vote.phase;
+        let decision = match phase {
+            VotePhase::Prevote => self.prevote_accumulator.record_vote(vote, &self.crypto)?,
+            VotePhase::Precommit => self.precommit_accumulator.record_vote(vote, &self.crypto)?,
+        };
+        match decision {
+            BftVoteDecision::Pending => Ok(Vec::new()),
+            BftVoteDecision::QuorumReached(qc) => self.handle_qc(qc),
+        }
+    }
+
+    /// Accept a QC from a peer. Runtime methods re-verify it before any
+    /// persistent lock or ledger transition is applied.
+    pub fn handle_qc(
+        &mut self,
+        qc: QuorumCertificate,
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        self.ensure_active()?;
+        match qc.phase {
+            VotePhase::Prevote => {
+                self.runtime.record_prevote_qc(qc.clone(), &self.crypto)?;
+                let local_vote = self.sign_local_vote(VotePhase::Precommit, &qc.block_hash)?;
+                self.precommit_accumulator = BftVoteAccumulator::new(
+                    self.runtime.engine().chain_id(),
+                    self.runtime.engine().height(),
+                    self.runtime.engine().round(),
+                    VotePhase::Precommit,
+                    self.runtime.engine().validator_set_hash(),
+                    self.validators.clone(),
+                )?;
+                let mut messages = vec![
+                    ConsensusWireMessage::QuorumCertificate(qc),
+                    ConsensusWireMessage::Vote(local_vote.clone()),
+                ];
+                self.record_local_vote(local_vote, &mut messages)?;
+                Ok(messages)
+            }
+            VotePhase::Precommit if qc.block_hash.is_empty() => {
+                self.runtime.record_nil_precommit_qc(qc.clone(), &self.crypto)?;
+                Ok(vec![ConsensusWireMessage::QuorumCertificate(qc)])
+            }
+            VotePhase::Precommit => {
+                let payload = self.commit_resolver.resolve(&qc.block_hash)
+                    .map_err(ConsensusDriverError::CommitPayload)?;
+                self.runtime.commit_block(
+                    payload.block,
+                    &payload.signed_transactions,
+                    &payload.signature_policies,
+                    qc.clone(),
+                    &payload.next_validator_set_hash,
+                    &self.crypto,
+                )?;
+                self.committed = true;
+                Ok(vec![ConsensusWireMessage::QuorumCertificate(qc)])
+            }
+        }
+    }
+
+    fn sign_local_vote(
+        &mut self,
+        phase: VotePhase,
+        block_hash: &str,
+    ) -> Result<BftVote, ConsensusDriverError> {
+        let provider = Arc::clone(&self.crypto.provider_arc());
+        let algorithm = provider.local_algorithm();
+        let vote = self.runtime.sign_vote(phase, block_hash, |unsigned| {
+            let bytes = voin_consensus::signing::vote_signing_bytes(unsigned)
+                .map_err(|error| error.to_string())?;
+            provider.sign_local(algorithm, &bytes).map_err(|error| error.to_string())
+        })?;
+        if vote.signature.is_empty() { return Err(ConsensusDriverError::EmptySignature); }
+        Ok(vote)
+    }
+
+    fn record_local_vote(
+        &mut self,
+        vote: BftVote,
+        messages: &mut Vec<ConsensusWireMessage>,
+    ) -> Result<(), ConsensusDriverError> {
+        let decision = match vote.phase {
+            VotePhase::Prevote => self.prevote_accumulator.record_vote(vote, &self.crypto)?,
+            VotePhase::Precommit => self.precommit_accumulator.record_vote(vote, &self.crypto)?,
+        };
+        if let BftVoteDecision::QuorumReached(qc) = decision {
+            let follow_up = self.handle_qc(qc)?;
+            messages.extend(follow_up);
+        }
+        Ok(())
+    }
+
+    fn ensure_active(&self) -> Result<(), ConsensusDriverError> {
+        if self.committed { Err(ConsensusDriverError::HeightCommitted) } else { Ok(()) }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum ConsensusDriverError {
+    #[error(transparent)]
+    Consensus(#[from] ConsensusError),
+    #[error(transparent)]
+    Persistent(#[from] PersistentBftError),
+    #[error(transparent)]
+    KeyProvider(#[from] ValidatorKeyError),
+    #[error("validator consensus runtime context does not match the driver configuration")]
+    ContextMismatch,
+    #[error("BFT round engine returned an unexpected action for the current phase")]
+    UnexpectedRoundAction,
+    #[error("validator key provider returned an empty signature")]
+    EmptySignature,
+    #[error("commit payload resolver failed: {0}")]
+    CommitPayload(String),
+    #[error("this validator has already committed the current height")]
+    HeightCommitted,
+}
