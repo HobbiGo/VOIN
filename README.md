@@ -104,7 +104,7 @@ The working RFC is [VOIN Protocol RFC 0001](docs/rfcs/VOIN_PROTOCOL_RFC_0001.md)
 | --- | --- | --- |
 | `crates/voin-core` | Protocol types, canonical encoding, deterministic state machine, and signature-verification prototype | Active Rust foundation; not production-ready |
 | `crates/voin-consensus` | Weighted votes and quorum state machine | Development |
-| `crates/voin-node` | Full-block `BlockStore`, state replay, and legacy reference-only `LedgerJournal` | Development; storage is not production-ready |
+| `crates/voin-node` | Full-block `BlockStore`, chain-bound disk checkpoints, and persistent validator safety store | Development; storage and consensus safety are not production-ready |
 | `.github/workflows/rust-l1.yml` | Rust formatting, lint and test checks | Active |
 | `docs/` | Architecture, consensus and release gates | Active |
 | `security/`, `wallet/`, `blockchain/` | Existing Python gateway/security compatibility code | Legacy; not consensus |
@@ -185,6 +185,7 @@ node-local storage.
 - [Implementation Progress 2026-12-26 (02)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_02.md) — source-review findings and weighted-quorum overflow correction evidence.
 - [Implementation Progress 2026-12-26 (03)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_03.md) — strict signed-transaction parsing, Rust L1 RPC admission boundary, legacy storage decoder separation, and CI evidence.
 - [Implementation Progress 2026-12-26 (04)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_04.md) — atomic disk checkpoints, chain-bound snapshot restoration, and CI evidence.
+- [Implementation Progress 2026-12-26 (05)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_05.md) — persistent validator vote intents, anti-equivocation storage, lock retention, and CI evidence.
 - [Repository Audit Baseline](docs/audit/REPOSITORY_AUDIT_BASELINE_2026-12-26.md) — evidence-backed findings, risks, documentation drift, and audit completion criteria.
 - [File Classification Register](docs/audit/FILE_CLASSIFICATION_REGISTER.md) — working classification of canonical, supporting, EVM, compatibility, legacy, and CI files.
 - [Repository Remediation Backlog](docs/audit/REMEDIATION_BACKLOG.md) — prioritized audit, documentation, L1, CI, and retirement tasks.
