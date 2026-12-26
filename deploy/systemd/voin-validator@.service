@@ -1,0 +1,56 @@
+# VOIN validator systemd service template
+#
+# Install as /etc/systemd/system/voin-validator@.service.
+# Place the matching config at /etc/voin/validators/%i.toml.
+# Provision a dedicated unprivileged "voin" account and /var/lib/voin/%i
+# directory with restrictive ownership/permissions before enabling the unit.
+
+[Unit]
+Description=VOIN Validator %i
+Documentation=https://github.com/HobbiGo/VOIN
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=voin
+Group=voin
+ExecStart=/usr/local/bin/voin-validator --serve /etc/voin/validators/%i.toml
+WorkingDirectory=/var/lib/voin/%i
+StateDirectory=voin/%i
+StateDirectoryMode=0700
+UMask=0077
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=60s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+KillMode=mixed
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/voin/%i
+
+LimitNOFILE=65536
+TasksMax=256
+MemoryDenyWriteExecute=true
+
+# This service currently starts the authenticated transport host only.
+# Do not set consensus signing to enabled until the production release gates
+# and independent review recorded in the VOIN implementation register pass.
+
+[Install]
+WantedBy=multi-user.target
