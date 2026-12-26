@@ -239,3 +239,52 @@ pub fn schedule_initial_proposal(
         context.parent_hash, &selected, resolver,
     ).map(Some)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> DevConsensusFixture {
+        DevConsensusFixture::new(DevFixtureConfig {
+            chain_id: 71001,
+            fee_per_transaction: 1,
+            max_supply: 1_000,
+            genesis_allocations: vec![("dev-fixture-alice".into(), 100)],
+            parent_timestamp_ms: 10,
+            next_validator_set_hash: "validator-set-next".into(),
+        }).unwrap()
+    }
+
+    #[test]
+    fn independent_fixtures_build_identical_authenticated_payloads() {
+        let first = fixture();
+        let second = fixture();
+        let resolver_a = DevCommitPayloadResolver::new();
+        let resolver_b = DevCommitPayloadResolver::new();
+        let a = first.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver_a).unwrap();
+        let b = second.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver_b).unwrap();
+        assert_eq!(a.block_hash, b.block_hash);
+        assert_eq!(a.block_data, b.block_data);
+        let payload = resolver_a.resolve(&a.block_hash).unwrap();
+        assert_eq!(payload.signed_transactions.len(), 1);
+        assert_eq!(payload.block.header.state_root, serde_json::from_slice::<Block>(&a.block_data).unwrap().header.state_root);
+    }
+
+    #[test]
+    fn verifier_rejects_changed_block_bytes_and_resolver_rejects_unknown_hash() {
+        let fixture = fixture();
+        let resolver = DevCommitPayloadResolver::new();
+        let prepared = fixture.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver).unwrap();
+        let proposal = BftProposal {
+            chain_id: 71001, height: 1, round: 0, validator_set_hash: "set-v1".into(),
+            proposer_id: "validator-1".into(), parent_hash: "genesis-hash".into(),
+            block_hash: prepared.block_hash.clone(), block_data: prepared.block_data.clone(),
+            valid_round_certificate: None, signature: vec![],
+        };
+        assert!(fixture.verifier().verify_block(&proposal));
+        let mut tampered = proposal.clone();
+        tampered.block_data.push(0);
+        assert!(!fixture.verifier().verify_block(&tampered));
+        assert!(resolver.resolve("not-registered").is_err());
+    }
+}
