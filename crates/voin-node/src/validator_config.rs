@@ -30,6 +30,7 @@ pub struct ValidatorRuntimeConfig {
     pub max_supply: u64,
     pub initial_balances: Vec<GenesisAllocation>,
     pub validators: Vec<ValidatorConfig>,
+    pub peers: Vec<PeerEndpoint>,
     pub tls: MutualTlsConfig,
 }
 
@@ -47,6 +48,14 @@ pub struct ValidatorConfig {
     pub voting_power: u64,
     /// Lowercase SHA-256 fingerprint of the validator leaf TLS certificate DER.
     pub tls_cert_sha256: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeerEndpoint {
+    pub validator_id: String,
+    pub address: SocketAddr,
+    pub server_name: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -101,6 +110,16 @@ impl ValidatorRuntimeConfig {
         if validators.voting_power(&self.validator_id).is_none() {
             return Err(ValidatorConfigError::LocalValidatorNotInSet);
         }
+        let mut peer_ids = BTreeSet::new();
+        for peer in &self.peers {
+            if peer.validator_id == self.validator_id || validators.voting_power(&peer.validator_id).is_none()
+                || peer.server_name.trim().is_empty() || !peer_ids.insert(&peer.validator_id) {
+                return Err(ValidatorConfigError::InvalidPeerConfiguration);
+            }
+        }
+        if peer_ids.len() != self.validators.len().saturating_sub(1) {
+            return Err(ValidatorConfigError::IncompletePeerConfiguration);
+        }
         for path in [
             &self.tls.certificate_chain,
             &self.tls.private_key,
@@ -112,6 +131,12 @@ impl ValidatorRuntimeConfig {
             }
         }
         check_private_key_permissions(&self.tls.private_key)?;
+        let local_fingerprint = self.local_certificate_fingerprint()?;
+        let local_entry = self.validators.iter().find(|v| v.id == self.validator_id)
+            .ok_or(ValidatorConfigError::LocalValidatorNotInSet)?;
+        if !local_entry.tls_cert_sha256.eq_ignore_ascii_case(&local_fingerprint) {
+            return Err(ValidatorConfigError::LocalCertificateIdentityMismatch);
+        }
         if self.data_dir.as_os_str().is_empty() {
             return Err(ValidatorConfigError::InvalidDataDirectory);
         }
@@ -184,6 +209,12 @@ pub enum ValidatorConfigError {
     InvalidCertificateFingerprint,
     #[error("peer TLS certificate is not pinned to an active validator")]
     UnregisteredPeerCertificate,
+    #[error("peer configuration is duplicated, self-referential, or outside the validator set")]
+    InvalidPeerConfiguration,
+    #[error("each validator must have one configured endpoint for every other validator")]
+    IncompletePeerConfiguration,
+    #[error("local TLS certificate fingerprint does not match the configured validator identity")]
+    LocalCertificateIdentityMismatch,
     #[error("TLS certificate, private key, or trusted CA path is not a regular file")]
     InvalidTlsFile,
     #[error("private key file permissions must be owner-only (0600 or stricter)")]
