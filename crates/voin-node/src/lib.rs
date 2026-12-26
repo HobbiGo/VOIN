@@ -1,6 +1,6 @@
-//! Restart-readable append-only development journal for committed block references.
-//! Production still needs full block/state persistence, checksummed framing,
-//! snapshots, compaction, disk-failure handling and crash/fault testing.
+//! Legacy reference-only journal for committed block references.
+//! The canonical development storage path is NodeLedger + BlockStore + DiskSnapshotStore.
+//! This older journal stores references only and is not the authoritative full-block ledger.
 
 use serde::{Deserialize, Serialize};
 use std::{
