@@ -17,7 +17,7 @@ Continue the persistent Rust validator executable, bind mutual-TLS transport ide
 
 - Four-process mTLS mesh code and CI integration: commit `51ded5249733b839770386ffd19346c8d9a63e77`.
 - Rust L1 push workflow for `51ded52`: success. It passed formatting, Clippy with `-D warnings`, workspace tests, executable build, and the four-process mTLS mesh harness. Job log contains: `PASS: four independent validator processes mutually authenticated all three peers.`
-- The disposable CA generator was hardened to explicitly mark the generated root as CA: commit `3a688c1308d0d6611864937efd7844ccdcd8a81f`. Rust L1 push workflow for this follow-up commit also passed, including the real four-process mesh harness.
+- The disposable CA generator was hardened to explicitly mark the generated root as CA: commit `3a688c1308d0d6611864937efd7844ccdcd8a81f`. All three PR workflows for this follow-up commit passed: VOIN Rust L1, VOIN Automated Tests and VOIN Solidity CI. The Rust L1 workflow includes the real four-process mesh harness.
 - Pull Request #21 remains draft; no merge to `main`.
 
 ## Explicit limitations
