@@ -23,6 +23,8 @@ pub struct ValidatorRuntimeConfig {
     pub validator_id: String,
     pub validator_set_hash: String,
     pub listen_addr: SocketAddr,
+    #[serde(default)]
+    pub health_listen_addr: Option<SocketAddr>,
     pub data_dir: PathBuf,
     pub genesis_hash: String,
     pub genesis_timestamp_ms: u64,
@@ -139,6 +141,9 @@ impl ValidatorRuntimeConfig {
         }
         if self.data_dir.as_os_str().is_empty() {
             return Err(ValidatorConfigError::InvalidDataDirectory);
+        }
+        if self.health_listen_addr.is_some_and(|address| !address.ip().is_loopback()) {
+            return Err(ValidatorConfigError::InvalidHealthListenAddress);
         }
         Ok(())
     }
