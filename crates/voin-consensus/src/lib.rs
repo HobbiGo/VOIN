@@ -795,6 +795,42 @@ mod tests {
         assert_eq!(engine.valid_round(), Some(0));
     }
 
+
+    #[test]
+    fn older_round_change_qc_never_regresses_existing_lock() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        let first = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 2,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 2, Some(qc_for(VotePhase::Prevote, 1, "block-A"))),
+                round_change("v2", 2, Some(qc_for(VotePhase::Prevote, 1, "block-A"))),
+                round_change("v3", 2, Some(qc_for(VotePhase::Prevote, 1, "block-A"))),
+            ] };
+        engine.advance_round(&first, &RoundChangeTestVerifier, &BftTestVerifier).unwrap();
+        assert_eq!(engine.locked_block(), Some("block-A"));
+        assert_eq!(engine.valid_round(), Some(1));
+        let older = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 3,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 3, Some(qc_for(VotePhase::Prevote, 0, "block-B"))),
+                round_change("v2", 3, Some(qc_for(VotePhase::Prevote, 0, "block-B"))),
+                round_change("v3", 3, Some(qc_for(VotePhase::Prevote, 0, "block-B"))),
+            ] };
+        engine.advance_round(&older, &RoundChangeTestVerifier, &BftTestVerifier).unwrap();
+        assert_eq!(engine.round(), 3);
+        assert_eq!(engine.locked_block(), Some("block-A"));
+        assert_eq!(engine.valid_round(), Some(1));
+    }
+
+    #[test]
+    fn nil_precommit_certificate_requests_round_change_without_commit() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        engine.enter_prevote().unwrap();
+        engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, ""), &BftTestVerifier).unwrap();
+        let action = engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, ""), &BftTestVerifier).unwrap();
+        assert_eq!(action, BftRoundAction::RequestRoundChange(1));
+        assert_eq!(engine.step(), BftRoundStep::AwaitingRoundChange);
+        assert_eq!(engine.committed_block(), None);
+    }
+
     #[test]
     fn round_change_requires_quorum_and_authenticated_messages() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
