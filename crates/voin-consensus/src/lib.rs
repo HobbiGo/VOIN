@@ -384,7 +384,10 @@ mod tests {
         let mut duplicate = qc.clone();
         duplicate.votes[2] = duplicate.votes[1].clone();
         assert_eq!(verify_quorum_certificate(
-            &duplicate, 71, 1, 0, VotePhase::Prevote, "set-A", &validators(), &BftTestVerifier
+            &duplicate,
+            &QuorumContext { chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote, validator_set_hash: "set-A".into() },
+            &validators(),
+            &BftTestVerifier
         ), Err(ConsensusError::DuplicateOrEquivocatingVote));
     }
 
