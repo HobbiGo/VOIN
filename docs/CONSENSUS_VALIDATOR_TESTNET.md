@@ -1,31 +1,69 @@
 # VOIN consensus, validator storage, and local testnet milestone
 
-This milestone adds an initial weighted-voting state machine, a restart-readable
-append-only commit journal, and a four-validator integration test.
+## Scope and current status
 
-## Included
+This document describes development components, not a production consensus or
+validator release. The repository currently contains a weighted-voting state-machine
+prototype, two distinct storage components, and local integration tests. These
+components must not be conflated.
+
+## Consensus prototype included
 
 - Unique validator IDs and positive voting power.
 - One vote per validator, per phase, height, and round.
-- Rejection of wrong-chain, wrong-round, unknown-validator, duplicate, and verifier-rejected votes.
+- Rejection of wrong-chain, wrong-round, unknown-validator, duplicate, and
+  verifier-rejected votes.
 - Weighted quorum of at least two thirds of total voting power.
 - Commit decision after a matching precommit quorum.
-- Sequential journal records with parent-link validation and durable sync.
-- Journal replay after process restart.
+
+## Storage components — distinct responsibilities
+
+### Full-block storage: `voin-node::block_store::BlockStore`
+
+- Stores complete Rust `Block` records, not only block references.
+- Uses a versioned checksum envelope for new records.
+- Obtains an exclusive process lock when opening the log.
+- Replays and validates sequential heights, parent links, chain/protocol identity,
+  transaction roots, and monotonic timestamps.
+- Syncs appended records before updating the in-memory block list.
+- Reads legacy plain-Block JSONL records for development-data compatibility.
+- Truncates only an unterminated final tail as interrupted append recovery;
+  malformed newline-terminated records and checksum mismatches fail closed.
+
+### Reference journal: `voin-node::LedgerJournal`
+
+- Stores committed block references (`height`, `block_hash`, `parent_hash`).
+- Validates sequential height and parent linkage.
+- Does not store complete block bodies or account state.
+- Is an older compatibility/development component, not the authoritative
+  full-block ledger store.
+
+### Ledger/state replay: `voin-node::ledger::NodeLedger`
+
+- Reconstructs the initial account state from genesis.
+- Replays stored full blocks and checks each block's resulting state root.
+- Provides an unsigned development append path and a separate authenticated
+  append path that verifies signed transactions against caller-supplied policies.
+- The caller-supplied policy map is not yet committed to consensus state; neither
+  append path makes this a production validator.
 
 ## Critical limitations
 
-This is a protocol-development milestone, not a production consensus implementation.
-The verifier is an interface only; the integration test uses a test-only verifier.
-No production signing keys or cryptographic verification are implemented. Production
-nodes must reject network votes until audited signature verification and canonical,
-domain-separated signed-message encoding are integrated.
+The weighted-voting prototype is not a complete BFT implementation. It does not
+yet provide the full leader/proposal lifecycle, timeouts, round changes, lock/unlock
+rules, validator-set transitions, production vote authentication, network transport,
+or a complete safety/liveness proof. The integration test models validator identities
+in one process; it is not a distributed multi-node network test.
 
-The state machine does not yet implement leader election, proposal validation,
-timeouts, round changes, lock/unlock rules, validator-set transitions, slashing,
-network transport, state execution, or a complete BFT safety proof. The journal stores
-committed block references, not full block bodies or state. It is a development journal,
-not yet a production ledger database.
+The full-block store is still development storage. It lacks snapshots, compaction,
+bounded replay, a production authenticated state database, complete disk-failure
+handling, and comprehensive crash/fault-injection qualification. A checksum detects
+record corruption but is not a consensus proof.
+
+The state machine and signature-verification components are also development
+milestones. Account signature policies and one-time wallet-migration state are not
+yet persisted as consensus state. No production signing keys, validator networking,
+or production finality are established by these tests.
 
 ## Local checks
 
@@ -35,13 +73,22 @@ From the repository root run:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
 
-The integration test models four validator identities in one process. It is not yet a
-distributed network test over sockets. The next stage adds authenticated P2P transport,
-durable vote locks, full block/state persistence, snapshots, and crash/recovery tests.
+A successful CI run confirms only the checks actually executed by that workflow.
+It does not replace distributed-network testing, security review, or a production
+release decision.
 
 ## Post-quantum security track
 
-Keep signature verification behind a protocol interface. Define versioned signature
-algorithms and canonical signed-message bytes before selecting hybrid or ML-DSA
-verification. ML-DSA key rotation, address migration, validator identity binding,
-and downgrade protection must be designed before testnet keys are treated as durable.
+Keep signature verification behind a versioned protocol interface. ML-DSA-65
+verification is present as a prototype using a selected Rust implementation that
+has not been independently audited. Define and review canonical signed-message
+bytes, account-key policy state, ML-DSA interoperability vectors, wallet migration,
+validator identity binding, replay protection, and downgrade resistance before
+testnet keys or signatures are treated as durable production identities.
+
+## Next stage
+
+Resolve and freeze the protocol RFC; implement strict network parsing, authenticated
+state commitments, consensus-bound signature policies and migration replay state;
+complete BFT safety/liveness rules; then add authenticated P2P transport, durable
+vote locks, snapshots, multi-node testnet, and independent review.
