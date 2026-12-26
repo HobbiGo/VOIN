@@ -15,6 +15,7 @@ pub mod consensus_safety;
 pub mod consensus_evidence;
 pub mod consensus_runtime;
 pub mod consensus_driver;
+pub mod round_change_intent;
 pub mod p2p;
 pub mod ledger;
 pub mod rpc;
