@@ -98,6 +98,8 @@ where
 
     pub fn runtime(&self) -> &PersistentBftRuntime { &self.runtime }
     pub fn is_committed(&self) -> bool { self.committed }
+    pub fn validator_set(&self) -> &ValidatorSet { &self.validators }
+    pub fn parent_hash(&self) -> &str { &self.parent_hash }
 
     /// Attach a dedicated durable store for local round-change signing intents.
     /// The store is separate from the legacy safety-record schema to avoid an
