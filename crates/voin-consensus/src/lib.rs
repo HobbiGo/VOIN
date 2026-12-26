@@ -159,28 +159,33 @@ pub enum BftVoteDecision {
     QuorumReached(QuorumCertificate),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuorumContext {
+    pub chain_id: u64,
+    pub height: u64,
+    pub round: u32,
+    pub phase: VotePhase,
+    pub validator_set_hash: String,
+}
+
 /// Verifies an externally received quorum certificate against the expected
 /// consensus context. The verifier must authenticate every BftVote field.
 pub fn verify_quorum_certificate<V: BftVoteVerifier>(
     certificate: &QuorumCertificate,
-    expected_chain_id: u64,
-    expected_height: u64,
-    expected_round: u32,
-    expected_phase: VotePhase,
-    expected_validator_set_hash: &str,
+    expected: &QuorumContext,
     validators: &ValidatorSet,
     verifier: &V,
 ) -> Result<u128, ConsensusError> {
-    if certificate.chain_id != expected_chain_id {
+    if certificate.chain_id != expected.chain_id {
         return Err(ConsensusError::WrongChain);
     }
-    if certificate.height != expected_height
-        || certificate.round != expected_round
-        || certificate.phase != expected_phase
+    if certificate.height != expected.height
+        || certificate.round != expected.round
+        || certificate.phase != expected.phase
     {
         return Err(ConsensusError::WrongRoundOrPhase);
     }
-    if certificate.validator_set_hash != expected_validator_set_hash {
+    if certificate.validator_set_hash != expected.validator_set_hash {
         return Err(ConsensusError::WrongValidatorSet);
     }
     let mut seen = BTreeMap::<String, ()>::new();
@@ -371,7 +376,10 @@ mod tests {
             validator_set_hash: "set-A".into(), block_hash: "block-A".into(), votes,
         };
         assert_eq!(verify_quorum_certificate(
-            &qc, 71, 1, 0, VotePhase::Prevote, "set-A", &validators(), &BftTestVerifier
+            &qc,
+            &QuorumContext { chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote, validator_set_hash: "set-A".into() },
+            &validators(),
+            &BftTestVerifier
         ), Ok(3));
         let mut duplicate = qc.clone();
         duplicate.votes[2] = duplicate.votes[1].clone();
@@ -388,7 +396,10 @@ mod tests {
             votes: vec![bft_vote("v1", "block-A"), bft_vote("v2", "block-A")],
         };
         assert_eq!(verify_quorum_certificate(
-            &qc, 71, 1, 0, VotePhase::Prevote, "set-A", &validators(), &BftTestVerifier
+            &qc,
+            &QuorumContext { chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote, validator_set_hash: "set-A".into() },
+            &validators(),
+            &BftTestVerifier
         ), Err(ConsensusError::InsufficientQuorum));
     }
 
