@@ -15,7 +15,7 @@ use voin_consensus::{
 use voin_core::{Block, signature::{AccountSignaturePolicy, SignedTransaction}};
 use crate::{
     consensus_runtime::{PersistentBftError, PersistentBftRuntime},
-    p2p::ConsensusWireMessage,
+    p2p::{AuthenticatedPeerSession, ConsensusWireMessage, P2pConsensusContext, P2pMessageVerifiers},
     validator_keys::{ProviderBackedConsensusCrypto, ValidatorKeyError, ValidatorKeyProvider},
 };
 
@@ -36,8 +36,8 @@ pub trait CommitPayloadResolver: Send + Sync {
 pub struct PersistentConsensusDriver<K, B, C>
 where
     K: ValidatorKeyProvider,
-    B: ProposalBlockVerifier,
-    C: CommitPayloadResolver,
+    B: ProposalBlockVerifier + Send + Sync + 'static,
+    C: CommitPayloadResolver + 'static,
 {
     runtime: PersistentBftRuntime,
     crypto: ProviderBackedConsensusCrypto<K>,
@@ -127,7 +127,11 @@ where
         };
         match decision {
             BftVoteDecision::Pending => Ok(Vec::new()),
-            BftVoteDecision::QuorumReached(qc) => self.handle_qc(qc),
+            BftVoteDecision::QuorumReached(qc) => {
+                let mut messages = vec![ConsensusWireMessage::QuorumCertificate(qc.clone())];
+                messages.extend(self.handle_qc(qc)?);
+                Ok(messages)
+            },
         }
     }
 
@@ -150,16 +154,13 @@ where
                     self.runtime.engine().validator_set_hash(),
                     self.validators.clone(),
                 )?;
-                let mut messages = vec![
-                    ConsensusWireMessage::QuorumCertificate(qc),
-                    ConsensusWireMessage::Vote(local_vote.clone()),
-                ];
+                let mut messages = vec![ConsensusWireMessage::Vote(local_vote.clone())];
                 self.record_local_vote(local_vote, &mut messages)?;
                 Ok(messages)
             }
             VotePhase::Precommit if qc.block_hash.is_empty() => {
                 self.runtime.record_nil_precommit_qc(qc.clone(), &self.crypto)?;
-                Ok(vec![ConsensusWireMessage::QuorumCertificate(qc)])
+                Ok(Vec::new())
             }
             VotePhase::Precommit => {
                 let payload = self.commit_resolver.resolve(&qc.block_hash)
@@ -228,7 +229,35 @@ where
         self.runtime.advance_round(&certificate, &self.crypto, &self.crypto)?;
         self.round_changes.clear();
         self.reset_vote_accumulators()?;
-        Ok(vec![ConsensusWireMessage::RoundChangeCertificate(certificate)])
+        Ok(Vec::new())
+    }
+
+    /// Validate a sequenced P2P frame from an mTLS-pinned peer.
+    pub fn receive_authenticated_frame(
+        &mut self,
+        session: &mut AuthenticatedPeerSession,
+        bytes: &[u8],
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        let engine = self.runtime.engine();
+        let context = P2pConsensusContext {
+            chain_id: engine.chain_id(),
+            height: engine.height(),
+            round: engine.round(),
+            validator_set_hash: engine.validator_set_hash().to_owned(),
+            parent_hash: self.parent_hash.clone(),
+        };
+        let verifiers = P2pMessageVerifiers {
+            proposal: &self.crypto,
+            block: &self.block_verifier,
+            vote: &self.crypto,
+            round_change: &self.crypto,
+        };
+        let frame = session.receive_frame(bytes, &context, &self.validators, &verifiers)?;
+        self.handle_message(frame.message)
+    }
+
+    pub fn local_validator_id(&self) -> &str {
+        self.crypto.provider().local_validator_id()
     }
 
     pub fn handle_message(
@@ -313,6 +342,8 @@ pub enum ConsensusDriverError {
     CommitPayload(String),
     #[error("this validator has already committed the current height")]
     HeightCommitted,
+    #[error(transparent)]
+    P2p(#[from] crate::p2p::P2pError),
     #[error("round-change message failed context or signature validation")]
     InvalidRoundChange,
     #[error("validator sent more than one round-change message for the same target round")]
