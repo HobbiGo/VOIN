@@ -187,6 +187,7 @@ node-local storage.
 - [Implementation Progress 2026-12-26 (03)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_03.md) — strict signed-transaction parsing, Rust L1 RPC admission boundary, legacy storage decoder separation, and CI evidence.
 - [Implementation Progress 2026-12-26 (04)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_04.md) — atomic disk checkpoints, chain-bound snapshot restoration, and CI evidence.
 - [Implementation Progress 2026-12-26 (05)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_05.md) — persistent validator vote intents, anti-equivocation storage, lock retention, and CI evidence.
+- [Implementation Progress 2026-12-26 (06)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_06.md) — set-bound BFT votes, weighted vote accumulation, external quorum-certificate verification, and consensus RFC draft.
 - [Implementation Progress 2026-12-26 (05)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_05.md) — persistent validator vote intents, anti-equivocation storage, lock retention, and CI evidence.
 - [Repository Audit Baseline](docs/audit/REPOSITORY_AUDIT_BASELINE_2026-12-26.md) — evidence-backed findings, risks, documentation drift, and audit completion criteria.
 - [File Classification Register](docs/audit/FILE_CLASSIFICATION_REGISTER.md) — working classification of canonical, supporting, EVM, compatibility, legacy, and CI files.
