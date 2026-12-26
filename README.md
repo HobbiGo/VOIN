@@ -175,3 +175,11 @@ node-local storage.
 - [Consensus and validator testnet milestone](docs/CONSENSUS_VALIDATOR_TESTNET.md)
 - [Security release gates](docs/SECURITY_RELEASE_GATES.md)
 - [Presale reconciliation](docs/PRESALE_RECONCILIATION.md)
+
+
+## Repository audit records
+
+- [Repository audit baseline — 2026-12-26](docs/audit/REPOSITORY_AUDIT_BASELINE_2026-12-26.md)
+- [Working file classification register](docs/audit/FILE_CLASSIFICATION_REGISTER.md)
+- [Prioritized remediation backlog](docs/audit/REMEDIATION_BACKLOG.md)
+- [Branch divergence review — 2026-12-26](docs/audit/BRANCH_DIVERGENCE_REVIEW_2026-12-26.md)
