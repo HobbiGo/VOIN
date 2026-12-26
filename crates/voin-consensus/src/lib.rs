@@ -494,6 +494,7 @@ pub enum BftRoundAction {
 }
 
 /// Explicit round state. Safety-state persistence remains the responsibility of voin-node.
+#[derive(Clone)]
 pub struct BftRoundEngine {
     chain_id: u64,
     height: u64,
