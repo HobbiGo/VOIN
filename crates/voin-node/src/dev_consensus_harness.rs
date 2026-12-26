@@ -32,17 +32,9 @@ impl DevCommitPayloadResolver {
             // but only when every execution-critical payload field matches.
             let existing_block = serde_json::to_vec(&existing.block).map_err(|e| e.to_string())?;
             let incoming_block = serde_json::to_vec(&payload.block).map_err(|e| e.to_string())?;
-            let existing_transactions = serde_json::to_vec(&existing.signed_transactions)
-                .map_err(|e| e.to_string())?;
-            let incoming_transactions = serde_json::to_vec(&payload.signed_transactions)
-                .map_err(|e| e.to_string())?;
-            let existing_policies = serde_json::to_vec(&existing.signature_policies)
-                .map_err(|e| e.to_string())?;
-            let incoming_policies = serde_json::to_vec(&payload.signature_policies)
-                .map_err(|e| e.to_string())?;
             if existing_block != incoming_block
-                || existing_transactions != incoming_transactions
-                || existing_policies != incoming_policies
+                || existing.signed_transactions != payload.signed_transactions
+                || existing.signature_policies != payload.signature_policies
                 || existing.next_validator_set_hash != payload.next_validator_set_hash
             {
                 return Err("conflicting deterministic commit payload for the same block hash".into());
