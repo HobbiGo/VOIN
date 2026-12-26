@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use thiserror::Error;
 use voin_consensus::{
     BftVote, BftVoteAccumulator, BftVoteDecision, ConsensusError, ProposalBlockVerifier,
-    QuorumCertificate, RoundChange, RoundChangeCertificate, ValidatorSet, VotePhase,
+    select_weighted_proposer, BftProposal, QuorumCertificate, RoundChange, RoundChangeCertificate, ValidatorSet, VotePhase,
 };
 use voin_core::{Block, signature::{AccountSignaturePolicy, SignedTransaction}};
 use crate::{
@@ -90,6 +90,35 @@ where
 
     pub fn runtime(&self) -> &PersistentBftRuntime { &self.runtime }
     pub fn is_committed(&self) -> bool { self.committed }
+
+    /// Build and sign a proposal when this validator is the deterministic
+    /// proposer for the current height and round.
+    pub fn propose_block(
+        &mut self,
+        block_hash: String,
+        block_data: Vec<u8>,
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        self.ensure_active()?;
+        let (chain_id, height, round, set_hash) = {
+            let engine = self.runtime.engine();
+            (engine.chain_id(), engine.height(), engine.round(), engine.validator_set_hash().to_owned())
+        };
+        let proposer_id = select_weighted_proposer(
+            &self.validators, chain_id, height, round, &set_hash, &self.parent_hash,
+        )?;
+        if proposer_id != self.crypto.provider().local_validator_id() {
+            return Err(ConsensusDriverError::NotSelectedProposer);
+        }
+        let proposal = BftProposal {
+            chain_id, height, round, validator_set_hash: set_hash,
+            proposer_id, parent_hash: self.parent_hash.clone(),
+            block_hash, block_data, valid_round_certificate: None, signature: Vec::new(),
+        };
+        let signed = self.crypto.sign_proposal(proposal)?;
+        let mut messages = vec![ConsensusWireMessage::Proposal(signed.clone())];
+        messages.extend(self.handle_proposal(&signed)?);
+        Ok(messages)
+    }
 
     /// Accept a proposal, run lock-aware engine validation, persist local vote
     /// intent, sign the prevote, and return it for peer broadcast.
@@ -336,6 +365,8 @@ pub enum ConsensusDriverError {
     ContextMismatch,
     #[error("BFT round engine returned an unexpected action for the current phase")]
     UnexpectedRoundAction,
+    #[error("local validator is not the selected proposer for this height and round")]
+    NotSelectedProposer,
     #[error("validator key provider returned an empty signature")]
     EmptySignature,
     #[error("commit payload resolver failed: {0}")]
