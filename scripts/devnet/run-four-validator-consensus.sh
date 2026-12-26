@@ -75,12 +75,27 @@ extract_value() {
 
 reference_hash=""
 reference_root=""
+evidence_file="$DEVNET_DIR/commit-evidence.tsv"
+printf 'pid\tvalidator_id\theight\tblock_hash\tstate_root\tdata_dir\n' > "$evidence_file"
+declare -A SEEN_PIDS
 for i in 1 2 3 4; do
   log="$DEVNET_DIR/validator-$i.log"
+  id="validator-$i"
+  pid="${PIDS[$i]}"
+  if [ -n "${SEEN_PIDS[$pid]:-}" ]; then
+    echo "FAIL: validator processes do not have distinct OS PIDs." >&2
+    exit 1
+  fi
+  SEEN_PIDS[$pid]=1
+  if ! grep -q "devnet_validator_bootstrap domain=VOIN-FOUR-PROCESS-DEVNET-ONLY validator_id=$id " "$log"; then
+    echo "FAIL: validator-$i bootstrap identity is missing from its process log." >&2
+    exit 1
+  fi
   hash="$(extract_value "$log" block_hash)"
   root="$(extract_value "$log" state_root)"
-  if [ -z "$hash" ] || [ -z "$root" ]; then
-    echo "FAIL: validator-$i commit evidence is incomplete." >&2
+  height="$(sed -n "s/.*consensus_commit validator_id=$id height=\\([0-9]*\\) .*/\\1/p" "$log" | tail -n 1)"
+  if [ "$height" != "1" ] || [ -z "$hash" ] || [ -z "$root" ]; then
+    echo "FAIL: validator-$i commit evidence is incomplete or at an unexpected height." >&2
     exit 1
   fi
   if [ "$i" -eq 1 ]; then
@@ -91,11 +106,13 @@ for i in 1 2 3 4; do
     echo "validator-$i hash=$hash state_root=$root" >&2
     exit 1
   fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$id" "$height" "$hash" "$root" "$DEVNET_DIR/data/$id" >> "$evidence_file"
 done
 
 echo "PASS: four independent validator processes committed height 1."
 echo "block_hash=$reference_hash"
 echo "state_root=$reference_root"
+echo "Commit evidence: $evidence_file"
 echo "Each process used its own data directory: $DEVNET_DIR/data/validator-{1,2,3,4}"
 echo "Logs: $DEVNET_DIR/validator-{1,2,3,4}.log"
 echo "Scope: disposable local devnet only; deterministic ECDSA test keys; one empty-block fixture."
