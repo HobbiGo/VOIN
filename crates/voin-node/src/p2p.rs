@@ -189,8 +189,9 @@ impl AuthenticatedPeerSession {
             return Err(P2pError::WrongChain);
         }
         if frame.sender_id != self.peer_id { return Err(P2pError::PeerIdentityMismatch); }
-        let expected = self.last_sequence.checked_add(1).ok_or(P2pError::SequenceOverflow)?;
-        if frame.sequence != expected { return Err(P2pError::OutOfOrderOrReplayedFrame); }
+        if frame.sequence <= self.last_sequence {
+            return Err(P2pError::OutOfOrderOrReplayedFrame);
+        }
         validate_consensus_message(&frame.message, context, validators, verifiers)?;
         self.last_sequence = frame.sequence;
         Ok(frame)
