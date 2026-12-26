@@ -1,6 +1,6 @@
 # VOIN Four-Process Consensus Bootstrap (Development Only)
 
-**Status:** first executable composition added; compile and process-level acceptance still pending  
+**Status:** development bootstrap integrated; four-process BFT happy-path accepted in CI (2026-12-27)  
 **Branch:** `feat/persistent-validator-runtime-v1`  
 **Safety:** local disposable devnet only; never use the embedded deterministic test keys for production.
 
@@ -50,6 +50,22 @@ It does **not** establish:
 5. Do not reuse the deterministic test-key fixture or this empty-block resolver outside this isolated harness.
 6. Keep PR #21 in draft until process-level evidence and independent consensus/cryptographic reviews are complete.
 
-## CI note — 2026-12-27
+## CI acceptance evidence — 2026-12-27
 
-The first CI run on the bootstrap branch exposed pre-existing compilation blockers in the development support modules: the current AtomicU64 update API, the ML-DSA Keypair trait import, and the missing health-listen config error variant/test field. These were corrected in follow-up commits. The new bootstrap and daemon changes still require a fresh complete CI run and a real local process-harness run before they can be called verified.
+GitHub Actions run **VOIN Rust L1 #451** passed all stages:
+- rustfmt changed modules;
+- `cargo clippy --workspace --all-targets -- -D warnings`;
+- `cargo test --workspace`;
+- four-process mTLS mesh;
+- build and run of the new `voin-dev-validator` BFT harness.
+
+The harness reported:
+- `PASS: four independent validator processes committed height 1.`
+- block hash: `46ba46b958bed12c05db156613dda426aebeadf755e02d68f3d6008cd0b08eac`
+- state root: `4484445c32317fa46a657aa6b13d5e3693289dff1622cf9783e9b7d8430181d3`
+
+The initial CI attempts also exposed compile and test issues in health/config, ML-DSA trait imports, Rust MSRV compatibility, clippy type complexity, and replay tests that still expected strictly contiguous inbound sequences. Those issues were corrected before the passing run.
+
+## Remaining acceptance scope
+
+The passing run is a real four-process BFT **happy-path** for one deterministic empty-transaction block. It is not yet a Byzantine/partition/crash/restart acceptance campaign. It does not establish BFT safety/liveness proofs, production key custody, audited cryptography, frozen canonical protocol encodings, or readiness for a public/value-bearing testnet.
