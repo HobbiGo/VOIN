@@ -61,10 +61,10 @@ remain unverified.
 | 6 | **Validator networking and node operation** | Add authenticated peer discovery/transport, synchronization, rate limits, observability, configuration, and operational recovery. |
 | 7 | **Execution and public node interfaces** | Deliver deterministic transaction execution, resource limits, receipts, versioned RPC/API, and compatibility tests. |
 | 8 | **Private testnet and independent review** | Run multi-validator testnets, load/soak tests, partition and restart tests, threat modeling, external security review, and documented remediation. |
-| 9 | **Ecosystem services** | Integrate wallet, explorer, indexer, and developer tools through stable versioned interfaces. Keep them outside the consensus trust boundary. |
-| 10 | **AI Network** | Build off-chain AI compute/job services with explicit identity, permissions, metering, settlement, and failure isolation. AI services cannot propose privileged state changes or control validators. |
-| 11 | **Multi-chain interoperability** | Add separately reviewed adapters, proof verification, bridge risk controls, limits, monitoring, and emergency pause/recovery procedures. |
-| 12 | **Production readiness decision** | Require completed audits, reproducible builds, validator operations, key recovery, incident response, governance, economic/security analysis, and explicit release approval. Mainnet is not authorized by this roadmap alone. |
+| 9 | **L1 foundation readiness decision** | Formally assess Orders 1–8, audits, reproducible builds, validator operations, key recovery, incident response, governance, and security evidence. This is not automatic mainnet authorization. |
+| 10 | **Wallet, RPC, explorer, indexer, and SDK** | Build supporting services only after Order 9 passes; integrate through stable versioned interfaces outside the consensus trust boundary. |
+| 11 | **VOIN AI Network and original innovation services** | Build off-chain AI compute, VOIN Adaptive Cryptography, Proof Framework, Hybrid Identity, Secure Migration, and Verifiable Compute integrations with explicit identity, permissions, verification, metering, settlement, and failure isolation. |
+| 12 | **Multi-chain and application ecosystem** | Add separately reviewed interoperability, bridge controls, and application integrations for communication, connected devices, creator services, and XR. Keep media and large compute workloads off-chain. |
 
 Quantum-resistant migration is a cross-cutting requirement, not a late add-on. Design
 cryptographic agility and downgrade resistance in Milestones 1–2; implement staged wallet
@@ -95,7 +95,7 @@ A milestone is complete only when all of the following are true:
 - The README/status documents accurately reflect what is implemented and what remains.
 - The next milestone's prerequisites are demonstrably satisfied.
 
-**Active milestone: Order 1 — Protocol RFC and wire-format freeze (Draft 0.1 started).**
+**Active milestone: Order 1 — Protocol RFC and wire-format freeze (Draft 0.1 started).** The repository execution policy is [Repository Governance and Foundation-First Execution Plan](docs/REPOSITORY_GOVERNANCE_AND_FOUNDATION_PLAN.md). Supporting ecosystem production work is gated on the Order 9 L1 foundation readiness decision.
 The working RFC is [VOIN Protocol RFC 0001](docs/rfcs/VOIN_PROTOCOL_RFC_0001.md). The wire format is not frozen: decisions D1–D9 and conformance vectors remain open. Do not jump directly to AI Network, bridges, token launch, or mainnet operations before the L1 protocol foundations and their test gates are complete.
 
 ## Project structure
@@ -167,6 +167,7 @@ node-local storage.
 
 - [VOIN Master Technical Blueprint v1.0](docs/VOIN_MASTER_TECHNICAL_BLUEPRINT_v1.0.md) — authoritative integrated ecosystem architecture and implementation roadmap.
 - [VOIN Protocol RFC 0001](docs/rfcs/VOIN_PROTOCOL_RFC_0001.md) — active draft for protocol identity, transaction envelope, canonical encoding, hashes, and wire-format freeze.
+- [Repository Governance and Foundation-First Execution Plan](docs/REPOSITORY_GOVERNANCE_AND_FOUNDATION_PLAN.md) — repository-wide file classification, trust boundaries, improvement rules, and foundation-first delivery gates.
 - [Rust L1 foundation](docs/RUST_L1_FOUNDATION.md)
 - [Consensus and validator testnet milestone](docs/CONSENSUS_VALIDATOR_TESTNET.md)
 - [Security release gates](docs/SECURITY_RELEASE_GATES.md)
