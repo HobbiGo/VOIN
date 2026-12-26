@@ -122,6 +122,14 @@ impl PersistentSafetyStore {
         Ok(Self { path, _lock_file: lock_file, state, poisoned: false })
     }
 
+    pub fn chain_id(&self) -> u64 { self.state.chain_id }
+    pub fn validator_id(&self) -> &str { &self.state.validator_id }
+    pub fn validator_set_hash(&self) -> &str { &self.state.validator_set_hash }
+    pub fn locked_round(&self) -> Option<u32> { self.state.locked_round }
+    pub fn locked_certificate_digest(&self) -> Option<&str> { self.state.locked_certificate_digest.as_deref() }
+    pub fn last_round_change_certificate_digest(&self) -> Option<&str> { self.state.last_round_change_certificate_digest.as_deref() }
+    pub fn last_committed_block_hash(&self) -> Option<&str> { self.state.last_committed_block_hash.as_deref() }
+    pub fn last_commit_certificate_digest(&self) -> Option<&str> { self.state.last_commit_certificate_digest.as_deref() }
     pub fn height(&self) -> u64 { self.state.height }
     pub fn round(&self) -> u32 { self.state.round }
     pub fn sequence(&self) -> u64 { self.state.sequence }
