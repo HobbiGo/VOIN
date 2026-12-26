@@ -10,7 +10,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
-use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, sync::{broadcast, Mutex}, time::sleep};
+use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, sync::{broadcast, mpsc, Mutex}, time::sleep};
 use voin_core::{ChainConfig, ExecutionConfig};
 use voin_consensus::ProposalBlockVerifier;
 use crate::{
@@ -373,11 +373,27 @@ where
         config.chain_id, peer_id.to_owned(), replay.last_inbound(peer_id),
     )?;
     let (mut reader, mut writer) = tokio::io::split(stream);
+    // Keep the framed reader in its own task. read_exact is not cancellation-safe:
+    // polling it directly inside select! can consume part of a frame prefix and
+    // then lose that partial progress when an outbound event wins the selection.
+    // A dedicated reader preserves byte-stream framing across all interleavings.
+    let (incoming_tx, mut incoming_rx) = mpsc::channel::<Result<Vec<u8>, String>>(128);
+    tokio::spawn(async move {
+        loop {
+            let incoming = read_bounded_frame(&mut reader).await.map_err(|error| error.to_string());
+            let failed = incoming.is_err();
+            if incoming_tx.send(incoming).await.is_err() || failed {
+                break;
+            }
+        }
+    });
     let mut last_reported_commit_height = 0u64;
     loop {
         tokio::select! {
-            incoming = read_bounded_frame(&mut reader) => {
-                let bytes = incoming?;
+            incoming = incoming_rx.recv() => {
+                let bytes = incoming
+                    .ok_or(ValidatorDaemonError::PeerReaderClosed)?
+                    .map_err(ValidatorDaemonError::PeerRead)?;
                 let frame: ConsensusWireFrame = serde_json::from_slice(&bytes)
                     .map_err(|_| ValidatorDaemonError::InvalidPeerFrame)?;
                 if frame.sequence == replay.last_inbound(peer_id) {
@@ -540,6 +556,10 @@ pub enum ValidatorDaemonError {
     PeerReplay(#[from] PeerReplayError),
     #[error(transparent)]
     HealthEndpoint(#[from] HealthEndpointError),
+    #[error("consensus peer reader task closed unexpectedly")]
+    PeerReaderClosed,
+    #[error("consensus peer reader failed: {0}")]
+    PeerRead(String),
     #[error("consensus frame length is empty or exceeds the protocol limit")]
     InvalidConsensusFrameLength,
 }
