@@ -8,6 +8,7 @@
 use std::{path::Path, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, sync::{broadcast, Mutex}, time::sleep};
 use voin_core::{ChainConfig, ExecutionConfig};
@@ -22,6 +23,7 @@ use crate::{
     transport::{connect_mutual_tls, MutualTlsServer, TlsPeerStream, TlsTransportError},
     validator_config::{ValidatorConfigError, ValidatorRuntimeConfig},
     peer_supervision::PeerReconnectBackoff,
+    peer_replay::{PersistentPeerReplayStore, InboundDisposition, PeerReplayError},
 };
 
 const PEER_HELLO_PROTOCOL_VERSION: u16 = 1;
@@ -250,21 +252,33 @@ where
     B: ProposalBlockVerifier + Send + Sync + 'static,
     C: CommitPayloadResolver + 'static,
 {
-    let mut session = AuthenticatedPeerSession::from_authenticated_transport(config.chain_id, peer_id.to_owned())?;
+    let peer_hash = hex::encode(Sha256::digest(peer_id.as_bytes()));
+    let replay_path = config.resolve_path(Path::new(&format!("peer-replay-{peer_hash}.json")));
+    let mut replay = PersistentPeerReplayStore::open(replay_path)?;
+    let mut session = AuthenticatedPeerSession::from_authenticated_transport_with_sequence(
+        config.chain_id, peer_id.to_owned(), replay.last_inbound(peer_id),
+    )?;
     let (mut reader, mut writer) = tokio::io::split(stream);
-    let mut outbound_sequence = 0u64;
     loop {
         tokio::select! {
             incoming = read_bounded_frame(&mut reader) => {
                 let bytes = incoming?;
+                let frame: ConsensusWireFrame = serde_json::from_slice(&bytes)
+                    .map_err(|_| ValidatorDaemonError::InvalidPeerFrame)?;
+                if frame.sequence == replay.last_inbound(peer_id) {
+                    match replay.record_inbound(peer_id, frame.sequence, &bytes)? {
+                        InboundDisposition::ExactRetry => continue,
+                        InboundDisposition::Accepted => unreachable!("sequence cannot be both current and next"),
+                    }
+                }
                 let outgoing = driver.lock().await.receive_authenticated_frame(&mut session, &bytes)?;
+                replay.record_inbound(peer_id, frame.sequence, &bytes)?;
                 for message in outgoing { let _ = broadcast_tx.send(message); }
             }
             event = broadcast_rx.recv() => {
                 match event {
                     Ok(message) => {
-                        outbound_sequence = outbound_sequence.checked_add(1)
-                            .ok_or(ValidatorDaemonError::OutboundSequenceOverflow)?;
+                        let outbound_sequence = replay.reserve_outbound(peer_id)?;
                         let frame = ConsensusWireFrame {
                             protocol_version: P2P_PROTOCOL_VERSION,
                             chain_id: config.chain_id,
@@ -377,6 +391,10 @@ pub enum ValidatorDaemonError {
     ConsensusContextMismatch,
     #[error("outbound peer sequence overflow")]
     OutboundSequenceOverflow,
+    #[error("inbound peer frame could not be decoded")]
+    InvalidPeerFrame,
+    #[error(transparent)]
+    PeerReplay(#[from] PeerReplayError),
     #[error("consensus frame length is empty or exceeds the protocol limit")]
     InvalidConsensusFrameLength,
 }
