@@ -146,7 +146,7 @@ mod tests {
         fn verify_validator(&self, id: &str, algorithm: ValidatorSignatureAlgorithm,
             message: &[u8], signature: &[u8]) -> bool {
             self.algorithm_for_validator(id) == Some(algorithm)
-                && Sha256::digest(message).as_slice() == signature
+                && Sha256::digest(message)[..] == signature[..]
         }
     }
 
