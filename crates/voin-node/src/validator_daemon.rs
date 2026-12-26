@@ -9,9 +9,13 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tokio::time::sleep;
+use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, sync::{broadcast, Mutex}, time::sleep};
 use voin_core::{ChainConfig, ExecutionConfig};
+use voin_consensus::ProposalBlockVerifier;
 use crate::{
+    consensus_driver::{CommitPayloadResolver, ConsensusDriverError, PersistentConsensusDriver},
+    p2p::{encode_frame, AuthenticatedPeerSession, ConsensusWireFrame, P2pError, P2P_PROTOCOL_VERSION, MAX_P2P_FRAME_BYTES},
+    validator_keys::ValidatorKeyProvider,
     consensus_evidence::ConsensusEvidenceStore,
     consensus_safety::PersistentSafetyStore,
     ledger::NodeLedger,
@@ -33,6 +37,96 @@ struct PeerHello {
 pub struct ValidatorDaemon;
 
 impl ValidatorDaemon {
+    pub async fn run_with_consensus<K, B, C>(
+        config: ValidatorRuntimeConfig,
+        driver: Arc<Mutex<PersistentConsensusDriver<K, B, C>>>,
+    ) -> Result<(), ValidatorDaemonError>
+    where
+        K: ValidatorKeyProvider + 'static,
+        B: ProposalBlockVerifier + Send + Sync + 'static,
+        C: CommitPayloadResolver + 'static,
+    {
+        config.validate()?;
+        {
+            let guard = driver.lock().await;
+            if guard.local_validator_id() != config.validator_id
+                || guard.runtime().engine().chain_id() != config.chain_id
+            {
+                return Err(ValidatorDaemonError::ConsensusContextMismatch);
+            }
+        }
+        let server = Arc::new(MutualTlsServer::bind(
+            config.listen_addr, &config.tls.certificate_chain,
+            &config.tls.private_key, &config.tls.trusted_peer_ca,
+        ).await?);
+        let local_addr = server.local_addr()?;
+        let config = Arc::new(config);
+        let (broadcast_tx, _) = broadcast::channel::<crate::p2p::ConsensusWireMessage>(1024);
+        println!("voin_consensus_daemon_started validator_id={} chain_id={} listen={} consensus=ENABLED_DEVNET_ONLY",
+            config.validator_id, config.chain_id, local_addr);
+
+        for peer in config.peers.iter().filter(|peer| config.validator_id < peer.validator_id) {
+            let config = Arc::clone(&config);
+            let peer = peer.clone();
+            let driver = Arc::clone(&driver);
+            let tx = broadcast_tx.clone();
+            tokio::spawn(async move {
+                loop {
+                    match connect_mutual_tls(
+                        peer.address, &peer.server_name,
+                        &config.tls.certificate_chain, &config.tls.private_key,
+                        &config.tls.trusted_peer_ca,
+                    ).await {
+                        Ok(mut stream) => {
+                            match authenticate_peer(&config, &peer.validator_id, &mut stream).await {
+                                Ok(()) => {
+                                    let rx = tx.subscribe();
+                                    if let Err(error) = serve_consensus_peer(
+                                        stream, &peer.validator_id, &config, driver.clone(), tx.clone(), rx,
+                                    ).await {
+                                        eprintln!("consensus_peer_disconnected remote={} error={error}", peer.validator_id);
+                                    }
+                                }
+                                Err(error) => eprintln!("consensus_peer_authentication_failed remote={} error={error}", peer.validator_id),
+                            }
+                        }
+                        Err(error) => eprintln!("consensus_peer_connect_retry remote={} error={error}", peer.validator_id),
+                    }
+                    sleep(Duration::from_secs(2)).await;
+                }
+            });
+        }
+
+        loop {
+            let mut stream = server.accept().await?;
+            let config = Arc::clone(&config);
+            let driver = Arc::clone(&driver);
+            let tx = broadcast_tx.clone();
+            tokio::spawn(async move {
+                let peer_id = match stream.peer_certificate_der()
+                    .and_then(|der| config.validator_id_for_tls_certificate(der)
+                        .map_err(|error| TlsTransportError::TlsConfig(error.to_string()))) {
+                    Ok(id) => id,
+                    Err(error) => {
+                        eprintln!("consensus_peer_certificate_rejected error={error}");
+                        return;
+                    }
+                };
+                match authenticate_peer(&config, &peer_id, &mut stream).await {
+                    Ok(()) => {
+                        let rx = tx.subscribe();
+                        if let Err(error) = serve_consensus_peer(
+                            stream, &peer_id, &config, driver, tx, rx,
+                        ).await {
+                            eprintln!("consensus_peer_disconnected remote={} error={error}", peer_id);
+                        }
+                    }
+                    Err(error) => eprintln!("consensus_peer_authentication_failed remote={} error={error}", peer_id),
+                }
+            });
+        }
+    }
+
     pub async fn run(config: ValidatorRuntimeConfig) -> Result<(), ValidatorDaemonError> {
         config.validate()?;
         std::fs::create_dir_all(&config.data_dir)?;
@@ -140,6 +234,76 @@ impl ValidatorDaemon {
     }
 }
 
+async fn serve_consensus_peer<K, B, C>(
+    stream: TlsPeerStream,
+    peer_id: &str,
+    config: &ValidatorRuntimeConfig,
+    driver: Arc<Mutex<PersistentConsensusDriver<K, B, C>>>,
+    broadcast_tx: broadcast::Sender<crate::p2p::ConsensusWireMessage>,
+    mut broadcast_rx: broadcast::Receiver<crate::p2p::ConsensusWireMessage>,
+) -> Result<(), ValidatorDaemonError>
+where
+    K: ValidatorKeyProvider + 'static,
+    B: ProposalBlockVerifier + Send + Sync + 'static,
+    C: CommitPayloadResolver + 'static,
+{
+    let mut session = AuthenticatedPeerSession::from_authenticated_transport(config.chain_id, peer_id.to_owned())?;
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let mut outbound_sequence = 0u64;
+    loop {
+        tokio::select! {
+            incoming = read_bounded_frame(&mut reader) => {
+                let bytes = incoming?;
+                let outgoing = driver.lock().await.receive_authenticated_frame(&mut session, &bytes)?;
+                for message in outgoing { let _ = broadcast_tx.send(message); }
+            }
+            event = broadcast_rx.recv() => {
+                match event {
+                    Ok(message) => {
+                        outbound_sequence = outbound_sequence.checked_add(1)
+                            .ok_or(ValidatorDaemonError::OutboundSequenceOverflow)?;
+                        let frame = ConsensusWireFrame {
+                            protocol_version: P2P_PROTOCOL_VERSION,
+                            chain_id: config.chain_id,
+                            sender_id: config.validator_id.clone(),
+                            sequence: outbound_sequence,
+                            message,
+                        };
+                        write_bounded_frame(&mut writer, &encode_frame(&frame)?).await?;
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => return Ok(()),
+                }
+            }
+        }
+    }
+}
+
+async fn read_bounded_frame<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Vec<u8>, ValidatorDaemonError> {
+    let mut prefix = [0u8; 4];
+    reader.read_exact(&mut prefix).await?;
+    let length = u32::from_be_bytes(prefix) as usize;
+    if length == 0 || length > MAX_P2P_FRAME_BYTES {
+        return Err(ValidatorDaemonError::InvalidConsensusFrameLength);
+    }
+    let mut bytes = vec![0u8; length];
+    reader.read_exact(&mut bytes).await?;
+    Ok(bytes)
+}
+
+async fn write_bounded_frame<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    bytes: &[u8],
+) -> Result<(), ValidatorDaemonError> {
+    if bytes.is_empty() || bytes.len() > MAX_P2P_FRAME_BYTES {
+        return Err(ValidatorDaemonError::InvalidConsensusFrameLength);
+    }
+    writer.write_all(&(bytes.len() as u32).to_be_bytes()).await?;
+    writer.write_all(bytes).await?;
+    writer.flush().await?;
+    Ok(())
+}
+
 async fn authenticate_peer(
     config: &ValidatorRuntimeConfig,
     expected_peer_id: &str,
@@ -202,4 +366,14 @@ pub enum ValidatorDaemonError {
     PeerHelloMismatch,
     #[error("consensus protocol frames are disabled until audited signing and canonical encoding are integrated")]
     ConsensusProtocolNotEnabled,
+    #[error(transparent)]
+    ConsensusDriver(#[from] ConsensusDriverError),
+    #[error(transparent)]
+    P2p(#[from] P2pError),
+    #[error("validator consensus driver context does not match host configuration")]
+    ConsensusContextMismatch,
+    #[error("outbound peer sequence overflow")]
+    OutboundSequenceOverflow,
+    #[error("consensus frame length is empty or exceeds the protocol limit")]
+    InvalidConsensusFrameLength,
 }
