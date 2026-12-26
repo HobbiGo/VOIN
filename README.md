@@ -102,9 +102,9 @@ The working RFC is [VOIN Protocol RFC 0001](docs/rfcs/VOIN_PROTOCOL_RFC_0001.md)
 
 | Path | Role | Status |
 | --- | --- | --- |
-| `crates/voin-core` | Protocol types, IDs, hashes and basic validation | Active Rust foundation |
+| `crates/voin-core` | Protocol types, canonical encoding, deterministic state machine, and signature-verification prototype | Active Rust foundation; not production-ready |
 | `crates/voin-consensus` | Weighted votes and quorum state machine | Development |
-| `crates/voin-node` | Append-only commit journal and local test | Development |
+| `crates/voin-node` | Full-block `BlockStore`, state replay, and legacy reference-only `LedgerJournal` | Development; storage is not production-ready |
 | `.github/workflows/rust-l1.yml` | Rust formatting, lint and test checks | Active |
 | `docs/` | Architecture, consensus and release gates | Active |
 | `security/`, `wallet/`, `blockchain/` | Existing Python gateway/security compatibility code | Legacy; not consensus |
