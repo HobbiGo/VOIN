@@ -138,7 +138,7 @@ impl PersistentSafetyStore {
         signer: F,
     ) -> Result<BftVote, VoteSigningError<E>>
     where
-        F: FnOnce(&Vote) -> Result<Vec<u8>, E>,
+        F: FnOnce(&BftVote) -> Result<Vec<u8>, E>,
     {
         self.authorize_vote(height, round, phase, block_hash)
             .map_err(VoteSigningError::Safety)?;
