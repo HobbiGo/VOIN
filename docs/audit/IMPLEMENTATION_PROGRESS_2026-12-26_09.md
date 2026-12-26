@@ -20,7 +20,7 @@ Added `crates/voin-node/tests/consensus_crash_matrix.rs`:
 - Crash point A: commit QC evidence persisted before block/state append. Recovery is a no-op and does not advance safety height.
 - Crash point B: block/state appended and QC evidence persisted before safety-height transition. Recovery verifies the QC and advances safety height.
 - Crash point C: after safety transition. Recovery is idempotent and does not re-apply the commit.
-- Reopens the stores as a fresh process and checks committed height, block hash, and state root remain consistent.
+- Writes a disk checkpoint after commit, then reopens the stores as a fresh process and checks committed height, block hash, and state root remain consistent.
 
 The existing `multi_node_recovery.rs` continues to test two independent node storage domains recovering the same commit after the ledger/safety-height gap.
 
@@ -40,7 +40,7 @@ No production validator executable, real transport, or public testnet has been c
   - VOIN Solidity CI: success (run 51976600619).
   - VOIN Tests: Python/Worker test steps passed; gateway container build was still running at the last check (run 51976600585).
 
-- Crash-boundary matrix commit: `5695e911401e929740ef0bd421abafffc13ad63e`
+- Crash-boundary matrix commit: `5695e911401e929740ef0bd421abafffc13ad63e`; snapshot restart extension: `0a56294c00bbea404b95939c56794b7fdf997749`
   - VOIN Rust L1: success (run 51976641684; rustfmt, Clippy with warnings denied, and workspace tests passed).
   - VOIN Solidity CI: success (run 51976641542).
   - VOIN Tests: still running at last check (run 51976641598).
