@@ -75,7 +75,7 @@ impl PersistentPeerReplayStore {
         self.payload.peers.get(peer).map_or(0, |value| value.inbound)
     }
 
-    /// Persist the next inbound sequence after the message has been handled.
+    /// Persist a strictly increasing inbound sequence after the message has been handled.\n    /// Gaps are allowed because an outbound sequence may have been durably reserved\n    /// before a connection failed; replayed or conflicting old sequences are not.
     /// Exact retransmission is identified by both sequence and frame digest.
     pub fn record_inbound(
         &mut self,
@@ -94,8 +94,9 @@ impl PersistentPeerReplayStore {
             }
             return Err(PeerReplayError::ConflictingReplay);
         }
-        let expected = current.inbound.checked_add(1).ok_or(PeerReplayError::SequenceOverflow)?;
-        if sequence != expected { return Err(PeerReplayError::OutOfOrder); }
+        if sequence < current.inbound {
+            return Err(PeerReplayError::OutOfOrder);
+        }
         let mut next = self.payload.clone();
         let entry = next.peers.entry(peer.to_owned()).or_default();
         entry.inbound = sequence;
