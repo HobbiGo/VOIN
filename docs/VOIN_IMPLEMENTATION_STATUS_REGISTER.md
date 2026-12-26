@@ -20,7 +20,7 @@ Status meanings: NOT STARTED, DESIGN, IN PROGRESS, IMPLEMENTED, INTEGRATED, REVI
 | L1-07 | Consensus | IN PROGRESS | Weighted quorum arithmetic hardened with u128-boundary regression test (commit e1755d6); complete BFT protocol, persistent safety state and independent safety review absent |
 | L1-08 | Validator network | NOT STARTED | Production authenticated P2P not evidenced |
 | L1-09 | Node process | DESIGN | Rust libraries exist; production validator executable/lifecycle not evidenced |
-| L1-10 | Durable storage | IN PROGRESS | Full-block BlockStore and replay exist; snapshots, compaction and bounded recovery absent |
+| L1-10 | Durable storage | IN PROGRESS | Full-block BlockStore plus versioned logical and atomic checksummed disk checkpoints; NodeLedger validates checkpoint height/hash/state-root against block history and replays later blocks. Compaction, bounded replay, multi-file crash atomicity and fault-injection testing remain open |
 | L1-11 | Runtime and programs | NOT STARTED | Production deterministic VM/metering not evidenced |
 | L1-12 | Native assets and tokens | DESIGN | Basic account balances exist; full asset/token protocol and runtime not evidenced |
 
