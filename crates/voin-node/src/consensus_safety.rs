@@ -15,7 +15,7 @@ use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
-use voin_consensus::{Vote, VotePhase};
+use voin_consensus::{BftVote, VotePhase};
 
 const SAFETY_RECORD_VERSION: u16 = 1;
 
@@ -136,17 +136,18 @@ impl PersistentSafetyStore {
         phase: VotePhase,
         block_hash: &str,
         signer: F,
-    ) -> Result<Vote, VoteSigningError<E>>
+    ) -> Result<BftVote, VoteSigningError<E>>
     where
         F: FnOnce(&Vote) -> Result<Vec<u8>, E>,
     {
         self.authorize_vote(height, round, phase, block_hash)
             .map_err(VoteSigningError::Safety)?;
-        let mut vote = Vote {
+        let mut vote = BftVote {
             chain_id: self.state.chain_id,
             height,
             round,
             phase,
+            validator_set_hash: self.state.validator_set_hash.clone(),
             validator_id: self.state.validator_id.clone(),
             block_hash: block_hash.to_owned(),
             signature: Vec::new(),
