@@ -238,8 +238,13 @@ impl PersistentSafetyStore {
                 return Err(SafetyStoreError::LockedBlockConflict);
             }
         }
-        if let Some(existing) = self.state.locked_block_hash.as_deref() {
-            if existing != block_hash { return Err(SafetyStoreError::LockedBlockConflict); }
+        if let (Some(existing), Some(locked_round)) = (
+            self.state.locked_block_hash.as_deref(),
+            self.state.locked_round,
+        ) {
+            if existing != block_hash && round <= locked_round {
+                return Err(SafetyStoreError::LockedBlockConflict);
+            }
         }
         self.state.round = round;
         self.state.locked_block_hash = Some(block_hash.to_owned());
@@ -459,6 +464,26 @@ mod tests {
             assert_eq!(store.round(), 1);
             assert_eq!(store.authorize_vote(1, 1, VotePhase::Prevote, "block-A").unwrap(),
                 VoteIntentStatus::PersistedNow);
+        }
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path.with_extension("safety.lock"));
+    }
+
+    #[test]
+    fn verified_higher_round_certificate_can_replace_lock() {
+        let path = path();
+        {
+            let mut store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
+            store.record_verified_lock(1, 0, "block-A", "certificate-round-0").unwrap();
+            store.advance_round_after_verified_certificate(1, 1, "round-change-certificate").unwrap();
+            store.record_verified_lock(1, 1, "block-B", "certificate-round-1").unwrap();
+            assert_eq!(store.locked_block_hash(), Some("block-B"));
+            assert_eq!(store.authorize_vote(1, 1, VotePhase::Prevote, "block-B").unwrap(),
+                VoteIntentStatus::PersistedNow);
+        }
+        {
+            let store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
+            assert_eq!(store.locked_block_hash(), Some("block-B"));
         }
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(path.with_extension("safety.lock"));
