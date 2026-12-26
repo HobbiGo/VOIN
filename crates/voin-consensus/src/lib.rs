@@ -174,6 +174,68 @@ pub struct BftVote {
     pub signature: Vec<u8>,
 }
 
+/// Logical BFT proposal envelope. Canonical signing bytes remain open under RFC 0001.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BftProposal {
+    pub chain_id: u64,
+    pub height: u64,
+    pub round: u32,
+    pub validator_set_hash: String,
+    pub proposer_id: String,
+    pub parent_hash: String,
+    pub block_hash: String,
+    pub block_data: Vec<u8>,
+    pub valid_round_certificate: Option<QuorumCertificate>,
+    pub signature: Vec<u8>,
+}
+
+pub trait BftProposalVerifier {
+    /// Must authenticate every proposal field, including any valid-round proof.
+    fn verify(&self, proposal: &BftProposal) -> bool;
+}
+
+pub trait ProposalBlockVerifier {
+    /// Must parse and deterministically validate the supplied block data and hash.
+    fn verify_block(&self, proposal: &BftProposal) -> bool;
+}
+
+/// Verify proposer authorization, block validity, signature, and optional valid-round proof.
+pub fn verify_bft_proposal<P, B, V>(
+    proposal: &BftProposal, chain_id: u64, height: u64, round: u32,
+    validator_set_hash: &str, parent_hash: &str, validators: &ValidatorSet,
+    proposal_verifier: &P, block_verifier: &B, vote_verifier: &V,
+) -> Result<(), ConsensusError>
+where P: BftProposalVerifier, B: ProposalBlockVerifier, V: BftVoteVerifier {
+    if proposal.chain_id != chain_id { return Err(ConsensusError::WrongChain); }
+    if proposal.height != height || proposal.round != round {
+        return Err(ConsensusError::WrongRoundOrPhase);
+    }
+    if proposal.validator_set_hash != validator_set_hash {
+        return Err(ConsensusError::WrongValidatorSet);
+    }
+    if proposal.parent_hash != parent_hash { return Err(ConsensusError::WrongProposalParent); }
+    if proposal.block_hash.trim().is_empty() || proposal.proposer_id.trim().is_empty() {
+        return Err(ConsensusError::InvalidProposal);
+    }
+    let expected = select_weighted_proposer(validators, chain_id, height, round, validator_set_hash, parent_hash)?;
+    if proposal.proposer_id != expected { return Err(ConsensusError::UnauthorizedProposer); }
+    if !block_verifier.verify_block(proposal) { return Err(ConsensusError::InvalidProposalBlock); }
+    match &proposal.valid_round_certificate {
+        Some(qc) => {
+            if qc.phase != VotePhase::Prevote || qc.round >= round || qc.block_hash != proposal.block_hash {
+                return Err(ConsensusError::InvalidValidRoundProof);
+            }
+            let context = QuorumContext { chain_id, height, round: qc.round, phase: VotePhase::Prevote,
+                validator_set_hash: validator_set_hash.to_owned() };
+            verify_quorum_certificate(qc, &context, validators, vote_verifier)
+                .map_err(|_| ConsensusError::InvalidValidRoundProof)?;
+        }
+        None if round == 0 => {},
+        None => {},
+    }
+    if !proposal_verifier.verify(proposal) { return Err(ConsensusError::InvalidProposalSignature); }
+    Ok(())
+}
 /// A quorum certificate contains one authenticated vote per validator,
 /// ordered by validator ID for deterministic in-memory representation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -345,6 +407,12 @@ pub enum ConsensusError {
     #[error("validator-set hash is empty")] EmptyValidatorSetHash,
     #[error("proposer selection seed is incomplete")] MissingProposerSeed,
     #[error("weighted proposer selection invariant failed")] ProposerSelectionInvariant,
+    #[error("proposal is malformed")] InvalidProposal,
+    #[error("proposal parent does not match the expected tip")] WrongProposalParent,
+    #[error("proposal was not signed by the selected proposer")] UnauthorizedProposer,
+    #[error("proposal block data failed deterministic validation")] InvalidProposalBlock,
+    #[error("proposal signature verification failed")] InvalidProposalSignature,
+    #[error("proposal valid-round certificate is invalid")] InvalidValidRoundProof,
     #[error("quorum certificate contains inconsistent vote fields")] InvalidCertificate,
     #[error("quorum certificate does not contain enough voting power")] InsufficientQuorum,
     #[error("vote is from an unknown validator")] UnknownValidator,
@@ -364,6 +432,43 @@ mod tests {
     fn validators() -> ValidatorSet {
         ValidatorSet::new((1..=4).map(|n| Validator { id: format!("v{n}"), voting_power: 1 }).collect()).unwrap()
     }
+    struct ProposalTestVerifier;
+    impl BftProposalVerifier for ProposalTestVerifier {
+        fn verify(&self, p: &BftProposal) -> bool { p.signature == b"proposal-valid".to_vec() }
+    }
+    impl ProposalBlockVerifier for ProposalTestVerifier {
+        fn verify_block(&self, p: &BftProposal) -> bool { p.block_data == b"block-bytes".to_vec() }
+    }
+
+    #[test]
+    fn proposal_requires_selected_proposer_parent_block_and_signature() {
+        let set = validators();
+        let proposer = select_weighted_proposer(&set, 71, 1, 0, "set-A", "genesis").unwrap();
+        let proposal = BftProposal { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(),
+            proposer_id: proposer, parent_hash: "genesis".into(), block_hash: "block-A".into(),
+            block_data: b"block-bytes".to_vec(), valid_round_certificate: None, signature: b"proposal-valid".to_vec() };
+        assert_eq!(verify_bft_proposal(&proposal, 71, 1, 0, "set-A", "genesis", &set,
+            &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Ok(()));
+        let mut wrong_parent = proposal.clone();
+        wrong_parent.parent_hash = "other".into();
+        assert_eq!(verify_bft_proposal(&wrong_parent, 71, 1, 0, "set-A", "genesis", &set,
+            &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::WrongProposalParent));
+    }
+
+    #[test]
+    fn proposal_rejects_wrong_proposer_and_invalid_block() {
+        let set = validators();
+        let mut proposal = BftProposal { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(),
+            proposer_id: "not-the-proposer".into(), parent_hash: "genesis".into(), block_hash: "block-A".into(),
+            block_data: b"block-bytes".to_vec(), valid_round_certificate: None, signature: b"proposal-valid".to_vec() };
+        assert_eq!(verify_bft_proposal(&proposal, 71, 1, 0, "set-A", "genesis", &set,
+            &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::UnauthorizedProposer));
+        proposal.proposer_id = select_weighted_proposer(&set, 71, 1, 0, "set-A", "genesis").unwrap();
+        proposal.block_data.clear();
+        assert_eq!(verify_bft_proposal(&proposal, 71, 1, 0, "set-A", "genesis", &set,
+            &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::InvalidProposalBlock));
+    }
+
     #[test]
     fn proposer_selection_is_deterministic_for_committed_context() {
         let set = validators();
