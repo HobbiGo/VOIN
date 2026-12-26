@@ -59,3 +59,9 @@ jobs:
           cargo build -p voin-node --bin voin-validator
           bash scripts/devnet/generate-four-validator-configs.sh /tmp/voin-four-validator-devnet
           bash scripts/devnet/run-four-validator-processes.sh target/debug/voin-validator /tmp/voin-four-validator-devnet
+      - name: Build and run four-process BFT consensus devnet
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          cargo build -p voin-node --bin voin-dev-validator
+          bash scripts/devnet/run-four-validator-consensus.sh target/debug/voin-dev-validator /tmp/voin-four-validator-devnet
