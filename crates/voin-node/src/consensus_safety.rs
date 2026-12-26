@@ -238,7 +238,7 @@ impl PersistentSafetyStore {
     ) -> Result<(), SafetyStoreError> {
         self.ensure_healthy()?;
         if height != self.state.height { return Err(SafetyStoreError::UnexpectedHeight); }
-        if round != self.state.round { return Err(SafetyStoreError::RoundAdvanceRequiresCertificate); }
+        if round > self.state.round { return Err(SafetyStoreError::RoundAdvanceRequiresCertificate); }
         if block_hash.trim().is_empty() || certificate_digest.trim().is_empty() {
             return Err(SafetyStoreError::MissingCertificateEvidence);
         }
