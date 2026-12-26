@@ -65,6 +65,34 @@ impl Transaction {
     }
 }
 
+/// Parse an untrusted network/RPC transaction payload using the strict v1
+/// input shape. This deliberately does not change Transaction's serde
+/// behavior, which remains available for legacy persisted-data decoding.
+pub fn parse_network_transaction_json(input: &str) -> Result<Transaction, ProtocolError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct StrictNetworkTransaction {
+        chain_id: u64,
+        sender: String,
+        recipient: String,
+        amount: u64,
+        fee: u64,
+        nonce: u64,
+        data: BTreeMap<String, String>,
+    }
+
+    let parsed: StrictNetworkTransaction = serde_json::from_str(input)?;
+    Ok(Transaction {
+        chain_id: parsed.chain_id,
+        sender: parsed.sender,
+        recipient: parsed.recipient,
+        amount: parsed.amount,
+        fee: parsed.fee,
+        nonce: parsed.nonce,
+        data: parsed.data,
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockHeader {
     pub chain_id: u64,
@@ -178,6 +206,31 @@ mod tests {
             nonce: 1,
             data: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn network_transaction_parser_requires_all_fields_and_rejects_unknown_fields() {
+        let valid = r#"{"chain_id":71,"sender":"a","recipient":"b","amount":1,"fee":0,"nonce":1,"data":{}}"#;
+        let parsed = parse_network_transaction_json(valid).unwrap();
+        assert_eq!(parsed.chain_id, 71);
+        assert_eq!(parsed.sender, "a");
+        assert_eq!(parsed.recipient, "b");
+        assert_eq!(parsed.amount, 1);
+        assert_eq!(parsed.fee, 0);
+        assert_eq!(parsed.nonce, 1);
+        assert!(parsed.data.is_empty());
+
+        let missing_fee = r#"{"chain_id":71,"sender":"a","recipient":"b","amount":1,"nonce":1,"data":{}}"#;
+        assert!(parse_network_transaction_json(missing_fee).is_err());
+
+        let missing_data = r#"{"chain_id":71,"sender":"a","recipient":"b","amount":1,"fee":0,"nonce":1}"#;
+        assert!(parse_network_transaction_json(missing_data).is_err());
+
+        let unknown = r#"{"chain_id":71,"sender":"a","recipient":"b","amount":1,"fee":0,"nonce":1,"data":{},"extra":true}"#;
+        assert!(parse_network_transaction_json(unknown).is_err());
+
+        let overflow = r#"{"chain_id":71,"sender":"a","recipient":"b","amount":18446744073709551616,"fee":0,"nonce":1,"data":{}}"#;
+        assert!(parse_network_transaction_json(overflow).is_err());
     }
 
     #[test]
