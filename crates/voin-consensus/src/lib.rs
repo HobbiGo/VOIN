@@ -32,7 +32,10 @@ impl ValidatorSet {
     pub fn voting_power(&self, id: &str) -> Option<u64> { self.validators.get(id).copied() }
     /// Weighted quorum is at least two thirds of total voting power.
     pub fn has_quorum(&self, power: u128) -> bool {
-        power.saturating_mul(3) >= self.total_power.saturating_mul(2)
+        // ceil(2 * total_power / 3), expressed without multiplication so the
+        // comparison remains correct even at the u128 boundary.
+        let required_power = self.total_power - (self.total_power / 3);
+        power >= required_power
     }
 }
 
@@ -143,6 +146,17 @@ mod tests {
     fn validators() -> ValidatorSet {
         ValidatorSet::new((1..=4).map(|n| Validator { id: format!("v{n}"), voting_power: 1 }).collect()).unwrap()
     }
+    #[test]
+    fn quorum_threshold_is_overflow_safe_at_u128_boundary() {
+        let set = ValidatorSet {
+            validators: BTreeMap::new(),
+            total_power: u128::MAX,
+        };
+        let required = u128::MAX - (u128::MAX / 3);
+        assert!(set.has_quorum(required));
+        assert!(!set.has_quorum(required - 1));
+    }
+
     #[test]
     fn three_of_four_precommits_commit() {
         let mut r = ConsensusRound::new(71, 1, 0, validators()).unwrap();
