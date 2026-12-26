@@ -91,6 +91,30 @@ impl PersistentBftRuntime {
     pub fn ledger(&self) -> &NodeLedger { &self.ledger }
     pub fn safety(&self) -> &PersistentSafetyStore { &self.safety }
 
+    /// Validate a proposal and publish only the engine's next in-memory step.
+    /// The corresponding vote must still pass through sign_vote(), which
+    /// persists anti-equivocation intent before invoking the key provider.
+    pub fn decide_prevote<P, B, V>(
+        &mut self,
+        proposal: Option<&voin_consensus::BftProposal>,
+        parent_hash: &str,
+        proposal_verifier: &P,
+        block_verifier: &B,
+        vote_verifier: &V,
+    ) -> Result<BftRoundAction, PersistentBftError>
+    where
+        P: voin_consensus::BftProposalVerifier,
+        B: voin_consensus::ProposalBlockVerifier,
+        V: BftVoteVerifier,
+    {
+        let mut candidate = self.engine.clone();
+        let action = candidate.decide_prevote(
+            proposal, parent_hash, proposal_verifier, block_verifier, vote_verifier,
+        )?;
+        self.engine = candidate;
+        Ok(action)
+    }
+
     /// Persist exact vote intent before invoking the signer. The safety store
     /// rejects phase/round conflicts and requires a lock for non-nil precommit.
     pub fn sign_vote<E, F>(
