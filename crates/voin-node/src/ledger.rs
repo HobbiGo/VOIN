@@ -83,6 +83,24 @@ impl NodeLedger {
         Ok(hash)
     }
 
+    /// Append only when a caller-verified non-nil precommit QC names this exact block.
+    /// Cryptographic QC verification remains the responsibility of the consensus runtime.
+    pub fn append_committed_block(
+        &mut self,
+        block: Block,
+        certificate: &voin_consensus::QuorumCertificate,
+    ) -> Result<String, NodeLedgerError> {
+        let block_hash = block.hash().map_err(BlockStoreError::Protocol)?;
+        if certificate.phase != voin_consensus::VotePhase::Precommit
+            || certificate.block_hash != block_hash
+            || certificate.chain_id != block.header.chain_id
+            || certificate.height != block.header.height
+            || certificate.block_hash.is_empty()
+        {
+            return Err(NodeLedgerError::CommitCertificateBlockMismatch);
+        }
+        self.append_block(block)
+    }
     /// Verifies each signed transaction against the sender's authorized policy before state execution and persistence.
     pub fn append_authenticated_block(
         &mut self,
@@ -130,6 +148,8 @@ pub enum NodeLedgerError {
     Snapshot(#[from] DiskSnapshotError),
     #[error("authenticated execution failed: {0}")]
     Authenticated(#[from] AuthenticatedExecutionError),
+    #[error("commit certificate does not match the block being appended")]
+    CommitCertificateBlockMismatch,
     #[error("signed transaction list does not exactly match block transactions")]
     SignatureTransactionMismatch,
     #[error("snapshot height is beyond the validated block log")]
