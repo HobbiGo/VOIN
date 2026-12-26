@@ -16,7 +16,7 @@ use k256::ecdsa::{
 };
 use ml_dsa::{
     signature::{SignatureEncoding, Signer as MlDsaSigner, Verifier as MlDsaVerifier},
-    KeyExport, KeyInit, MlDsa65, Signature as MlDsaSignature,
+    KeyExport, KeyInit, Keypair, MlDsa65, Signature as MlDsaSignature,
     SigningKey as MlDsaSigningKey, VerifyingKey as MlDsaVerifyingKey,
 };
 use thiserror::Error;
