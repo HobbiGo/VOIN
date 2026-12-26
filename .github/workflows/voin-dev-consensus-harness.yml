@@ -21,6 +21,7 @@ on:
       - "crates/voin-core/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "scripts/devnet/**"
       - ".github/workflows/voin-dev-consensus-harness.yml"
 
 permissions:
