@@ -529,6 +529,9 @@ pub enum ValidatorDaemonError {
     P2p(#[from] P2pError),
     #[error("validator consensus driver context does not match host configuration")]
     ConsensusContextMismatch,
+    #[cfg(feature = "dev-consensus-harness")]
+    #[error("development consensus scheduler failed: {0}")]
+    ConsensusScheduler(String),
     #[error("outbound peer sequence overflow")]
     OutboundSequenceOverflow,
     #[error("inbound peer frame could not be decoded")]
