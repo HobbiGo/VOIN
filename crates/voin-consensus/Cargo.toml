@@ -9,3 +9,4 @@ description = "Deterministic weighted-voting state machine for VOIN"
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
+sha2.workspace = true
