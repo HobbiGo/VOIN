@@ -51,10 +51,15 @@ impl MutualTlsServer {
         let certificates = load_certificates(certificate_chain)?;
         let key = load_private_key(private_key)?;
         let roots = load_roots(client_ca)?;
-        let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+            Arc::new(roots), provider.clone(),
+        )
             .build()
-            .map_err(TlsTransportError::Tls)?;
-        let config = rustls::ServerConfig::builder()
+            .map_err(|error| TlsTransportError::TlsConfig(error.to_string()))?;
+        let config = rustls::ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+            .map_err(TlsTransportError::Tls)?
             .with_client_cert_verifier(verifier)
             .with_single_cert(certificates, key)
             .map_err(TlsTransportError::Tls)?;
@@ -83,7 +88,10 @@ pub async fn connect_mutual_tls(
     let certificates = load_certificates(certificate_chain)?;
     let key = load_private_key(private_key)?;
     let roots = load_roots(server_ca)?;
-    let config = rustls::ClientConfig::builder()
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+        .map_err(TlsTransportError::Tls)?
         .with_root_certificates(roots)
         .with_client_auth_cert(certificates, key)
         .map_err(TlsTransportError::Tls)?;
@@ -101,12 +109,16 @@ impl TlsPeerStream {
     pub fn channel_binding(&self) -> Result<[u8; 32], TlsTransportError> {
         let mut output = [0u8; 32];
         match self {
-            Self::Inbound(stream) => stream.get_ref().1
-                .export_keying_material(&mut output, TLS_EXPORTER_LABEL, None)
-                .map_err(TlsTransportError::Tls)?,
-            Self::Outbound(stream) => stream.get_ref().1
-                .export_keying_material(&mut output, TLS_EXPORTER_LABEL, None)
-                .map_err(TlsTransportError::Tls)?,
+            Self::Inbound(stream) => {
+                stream.get_ref().1
+                    .export_keying_material(&mut output, TLS_EXPORTER_LABEL, None)
+                    .map_err(TlsTransportError::Tls)?;
+            }
+            Self::Outbound(stream) => {
+                stream.get_ref().1
+                    .export_keying_material(&mut output, TLS_EXPORTER_LABEL, None)
+                    .map_err(TlsTransportError::Tls)?;
+            }
         }
         Ok(output)
     }
@@ -157,7 +169,7 @@ fn load_certificates(path: impl AsRef<Path>) -> Result<Vec<CertificateDer<'stati
     let file = File::open(path).map_err(TlsTransportError::Io)?;
     rustls_pemfile::certs(&mut BufReader::new(file))
         .collect::<Result<Vec<_>, _>>()
-        .map_err(TlsTransportError::Pem)
+        .map_err(|error| TlsTransportError::Pem(error.to_string()))
 }
 
 fn load_private_key(path: impl AsRef<Path>) -> Result<PrivateKeyDer<'static>, TlsTransportError> {
@@ -186,7 +198,9 @@ pub enum TlsTransportError {
     #[error("TLS configuration or handshake error: {0}")]
     Tls(#[from] rustls::Error),
     #[error("PEM certificate/key parsing failed: {0}")]
-    Pem(#[from] io::Error),
+    Pem(String),
+    #[error("TLS verifier configuration failed: {0}")]
+    TlsConfig(String),
     #[error("certificate file contains no certificates")]
     EmptyTrustStore,
     #[error("private key file contains no supported private key")]
