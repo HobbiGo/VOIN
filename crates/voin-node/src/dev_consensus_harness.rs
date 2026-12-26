@@ -25,7 +25,30 @@ impl DevCommitPayloadResolver {
 
     fn insert(&self, hash: String, payload: CommitPayload) -> Result<(), String> {
         let mut entries = self.entries.write().map_err(|_| "resolver lock poisoned".to_owned())?;
-        if entries.contains_key(&hash) { return Err("duplicate deterministic proposal hash".into()); }
+        if let Some(existing) = entries.get(&hash) {
+            // Every isolated validator pre-registers the same deterministic
+            // commit payload before networking starts. Re-registration by the
+            // selected proposer is therefore expected and must be idempotent,
+            // but only when every execution-critical payload field matches.
+            let existing_block = serde_json::to_vec(&existing.block).map_err(|e| e.to_string())?;
+            let incoming_block = serde_json::to_vec(&payload.block).map_err(|e| e.to_string())?;
+            let existing_transactions = serde_json::to_vec(&existing.signed_transactions)
+                .map_err(|e| e.to_string())?;
+            let incoming_transactions = serde_json::to_vec(&payload.signed_transactions)
+                .map_err(|e| e.to_string())?;
+            let existing_policies = serde_json::to_vec(&existing.signature_policies)
+                .map_err(|e| e.to_string())?;
+            let incoming_policies = serde_json::to_vec(&payload.signature_policies)
+                .map_err(|e| e.to_string())?;
+            if existing_block != incoming_block
+                || existing_transactions != incoming_transactions
+                || existing_policies != incoming_policies
+                || existing.next_validator_set_hash != payload.next_validator_set_hash
+            {
+                return Err("conflicting deterministic commit payload for the same block hash".into());
+            }
+            return Ok(());
+        }
         entries.insert(hash, payload);
         Ok(())
     }
