@@ -5,12 +5,12 @@
 //! It intentionally does not sign or accept BFT votes yet: production consensus
 //! signing bytes and audited validator key providers remain protocol release gates.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, path::Path, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
-use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, sync::{broadcast, mpsc, Mutex}, time::sleep};
+use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, sync::{broadcast, mpsc, Mutex, Notify}, time::sleep};
 use voin_core::{ChainConfig, ExecutionConfig};
 use voin_consensus::ProposalBlockVerifier;
 use crate::{
@@ -120,12 +120,27 @@ impl ValidatorDaemon {
         let local_addr = server.local_addr()?;
         let config = Arc::new(config);
         let (broadcast_tx, _) = broadcast::channel::<ConsensusBroadcast>(1024);
+        // A proposal must not be emitted until every configured validator has
+        // completed mutual-TLS + authenticated PeerHello with this process.
+        let peer_ready_ids = Arc::new(Mutex::new(BTreeSet::<String>::new()));
+        let peer_ready_notify = Arc::new(Notify::new());
+        let expected_peer_ids = config.peers.iter().map(|peer| peer.validator_id.clone()).collect::<BTreeSet<_>>();
         if let Some((block_hash, block_data)) = initial_proposal {
             let proposal_driver = Arc::clone(&driver);
             let proposal_tx = broadcast_tx.clone();
+            let ready_ids = Arc::clone(&peer_ready_ids);
+            let ready_notify = Arc::clone(&peer_ready_notify);
+            let expected_ids = expected_peer_ids.clone();
             tokio::spawn(async move {
-                // This delay is a devnet convenience, not a protocol timeout.
-                sleep(Duration::from_secs(5)).await;
+                loop {
+                    let notified = ready_notify.notified();
+                    let all_authenticated = {
+                        let connected = ready_ids.lock().await;
+                        expected_ids.iter().all(|peer_id| connected.contains(peer_id))
+                    };
+                    if all_authenticated { break; }
+                    notified.await;
+                }
                 let messages = {
                     let mut guard = proposal_driver.lock().await;
                     guard.propose_block(block_hash, block_data)
@@ -164,6 +179,8 @@ impl ValidatorDaemon {
             let driver = Arc::clone(&driver);
             let tx = broadcast_tx.clone();
             let health = Arc::clone(&health);
+            let ready_ids = Arc::clone(&peer_ready_ids);
+            let ready_notify = Arc::clone(&peer_ready_notify);
             tokio::spawn(async move {
                 let mut reconnect_backoff = PeerReconnectBackoff::default();
                 loop {
@@ -176,6 +193,8 @@ impl ValidatorDaemon {
                             match authenticate_peer(&config, &peer.validator_id, &mut stream).await {
                                 Ok(()) => {
                                     reconnect_backoff.reset();
+                                    ready_ids.lock().await.insert(peer.validator_id.clone());
+                                    ready_notify.notify_waiters();
                                     let rx = tx.subscribe();
                                     health.peer_connected();
                                     if let Err(error) = serve_consensus_peer(
@@ -204,6 +223,8 @@ impl ValidatorDaemon {
             let driver = Arc::clone(&driver);
             let tx = broadcast_tx.clone();
             let health = Arc::clone(&health);
+            let ready_ids = Arc::clone(&peer_ready_ids);
+            let ready_notify = Arc::clone(&peer_ready_notify);
             tokio::spawn(async move {
                 let peer_id = match stream.peer_certificate_der()
                     .and_then(|der| config.validator_id_for_tls_certificate(der)
@@ -216,6 +237,8 @@ impl ValidatorDaemon {
                 };
                 match authenticate_peer(&config, &peer_id, &mut stream).await {
                     Ok(()) => {
+                        ready_ids.lock().await.insert(peer_id.clone());
+                        ready_notify.notify_waiters();
                         let rx = tx.subscribe();
                         health.peer_connected();
                         if let Err(error) = serve_consensus_peer(
