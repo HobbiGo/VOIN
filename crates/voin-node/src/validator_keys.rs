@@ -159,10 +159,10 @@ mod tests {
             block_hash: "block-1".into(), signature: vec![],
         };
         let signed = crypto.sign_vote(vote).unwrap();
-        assert!(crypto.verify(&signed));
+        assert!(BftVoteVerifier::verify(&crypto, &signed));
         let mut tampered = signed;
         tampered.block_hash = "other-block".into();
-        assert!(!crypto.verify(&tampered));
+        assert!(!BftVoteVerifier::verify(&crypto, &tampered));
     }
 
     #[test]
@@ -173,6 +173,6 @@ mod tests {
             validator_set_hash: "set-v1".into(), validator_id: "unknown".into(),
             block_hash: "block-1".into(), signature: vec![1],
         };
-        assert!(!crypto.verify(&vote));
+        assert!(!BftVoteVerifier::verify(&crypto, &vote));
     }
 }
