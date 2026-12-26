@@ -49,6 +49,7 @@ where
     prevote_accumulator: BftVoteAccumulator,
     precommit_accumulator: BftVoteAccumulator,
     committed: bool,
+    applied_prevote_qc: Option<(u64, u32, String)>,
     round_changes: BTreeMap<(u32, String), RoundChange>,
     round_change_intent: Option<PersistentRoundChangeIntentStore>,
 }
@@ -86,6 +87,7 @@ where
         Ok(Self {
             runtime, crypto, block_verifier, commit_resolver, validators, parent_hash,
             prevote_accumulator, precommit_accumulator, committed: false,
+            applied_prevote_qc: None,
             round_changes: BTreeMap::new(),
             round_change_intent: None,
         })
@@ -207,10 +209,17 @@ where
         &mut self,
         qc: QuorumCertificate,
     ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
-        self.ensure_active()?;
+        if self.committed {
+            return Ok(Vec::new());
+        }
         match qc.phase {
             VotePhase::Prevote => {
+                let qc_identity = (qc.height, qc.round, qc.block_hash.clone());
+                if self.applied_prevote_qc.as_ref() == Some(&qc_identity) {
+                    return Ok(Vec::new());
+                }
                 self.runtime.record_prevote_qc(qc.clone(), &self.crypto)?;
+                self.applied_prevote_qc = Some(qc_identity);
                 let local_vote = self.sign_local_vote(VotePhase::Precommit, &qc.block_hash)?;
                 self.precommit_accumulator = BftVoteAccumulator::new(
                     self.runtime.engine().chain_id(),
@@ -334,6 +343,11 @@ where
         &mut self,
         message: ConsensusWireMessage,
     ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        // This development driver is single-height. Once the commit is durable,
+        // delayed duplicate traffic for that height is harmlessly ignored.
+        if self.committed {
+            return Ok(Vec::new());
+        }
         match message {
             ConsensusWireMessage::Proposal(proposal) => self.handle_proposal(&proposal),
             ConsensusWireMessage::Vote(vote) => self.handle_vote(vote),
