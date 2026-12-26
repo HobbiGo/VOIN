@@ -177,6 +177,7 @@ node-local storage.
 
 - [VOIN Master Technical Blueprint v1.0](docs/VOIN_MASTER_TECHNICAL_BLUEPRINT_v1.0.md) — authoritative integrated ecosystem architecture and implementation roadmap.
 - [VOIN Protocol RFC 0001](docs/rfcs/VOIN_PROTOCOL_RFC_0001.md) — active draft for protocol identity, transaction envelope, canonical encoding, hashes, and wire-format freeze.
+- [VOIN Consensus RFC 0002 Draft](docs/rfcs/VOIN_CONSENSUS_RFC_0002_DRAFT.md) — proposed weighted round-based BFT flow, locking, round-change, quorum certificates, and safety requirements; not frozen.
 - [Repository Governance and Foundation-First Execution Plan](docs/REPOSITORY_GOVERNANCE_AND_FOUNDATION_PLAN.md) — repository-wide file classification, trust boundaries, improvement rules, and foundation-first delivery gates.
 - [VOIN System Map and Runtime Boundaries](docs/VOIN_SYSTEM_MAP_AND_RUNTIME_BOUNDARIES_2026-12-26.md) — evidence-backed map of current runtimes, canonical L1 modules, supporting ecosystem interfaces, and remaining audit gaps.
 - [VOIN Complete Build Execution Plan v1.0](docs/VOIN_COMPLETE_BUILD_EXECUTION_PLAN_v1.0.md) — complete ecosystem work packages, end-to-end flows, interface contracts, dependency gates, and final-audit scope.
