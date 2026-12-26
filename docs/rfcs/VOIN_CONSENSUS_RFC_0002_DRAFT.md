@@ -73,6 +73,8 @@ A proposal logically contains:
 - optional valid-round and prevote certificate for that earlier round;
 - proposer signature.
 
+A development-stage proposal envelope and verifier now check chain/height/round/set/parent context, deterministic proposer authorization, deterministic block validation through a required verifier interface, proposal signature through a required verifier interface, and an optional lower-round prevote QC for the same block. The envelope's signing bytes and seed-field canonicalization remain open pending RFC 0001.
+
 A proposal is accepted only if the proposer is authorized for that height/round, the block extends the expected parent, all block-level limits and deterministic validity rules pass, and any included valid-round certificate verifies.
 
 ### 4.2 Vote
@@ -185,7 +187,7 @@ No wire format, proposer algorithm, or production consensus rule is frozen by th
 
 The repository currently contains:
 - a weighted vote/quorum building block in `voin-consensus`;
-- a set-bound `BftVote` envelope, per-block vote accumulator, external quorum-certificate verification function, and provisional deterministic weighted proposer-selection candidate;
+- a set-bound `BftVote` envelope, per-block vote accumulator, external quorum-certificate verification function, provisional deterministic weighted proposer-selection candidate, and proposal-verification primitives;
 - a persistent validator safety store in `voin-node` with persist-before-sign intents, anti-equivocation checks, lock persistence, certificate-gated round/height transitions, checksums, and process locking.
 
 It does not yet contain a complete BFT proposal/round engine, authenticated validator network, or independent safety proof/review. The proposer-selection candidate is not frozen and must not be treated as a production consensus rule. The safety-store certificate APIs trust the caller to have verified the relevant certificate and must not be exposed directly to untrusted input.
