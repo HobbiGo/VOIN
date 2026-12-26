@@ -18,6 +18,7 @@ thiserror.workspace = true
 tokio = { version = "1.48", features = ["io-util", "net", "rt-multi-thread", "macros"] }
 tokio-rustls = "0.26"
 rustls-pemfile = "2.2"
+toml = "0.8"
 
 [dev-dependencies]
 voin-consensus = { path = "../voin-consensus" }
