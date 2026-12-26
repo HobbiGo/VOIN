@@ -49,3 +49,7 @@ It does **not** establish:
 4. Add explicit crash/restart and network-fault schedules after the basic happy-path commit passes.
 5. Do not reuse the deterministic test-key fixture or this empty-block resolver outside this isolated harness.
 6. Keep PR #21 in draft until process-level evidence and independent consensus/cryptographic reviews are complete.
+
+## CI note — 2026-12-27
+
+The first CI run on the bootstrap branch exposed pre-existing compilation blockers in the development support modules: the current AtomicU64 update API, the ML-DSA Keypair trait import, and the missing health-listen config error variant/test field. These were corrected in follow-up commits. The new bootstrap and daemon changes still require a fresh complete CI run and a real local process-harness run before they can be called verified.
