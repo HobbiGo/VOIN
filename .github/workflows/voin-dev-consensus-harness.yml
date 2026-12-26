@@ -40,7 +40,7 @@ jobs:
       - name: Verify default production build excludes development feature
         run: cargo check -p voin-node --no-default-features
       - name: Validate development harness scripts
-        run: bash -n scripts/devnet/generate-four-validator-configs.sh scripts/devnet/run-four-validator-consensus.sh
+        run: bash -n scripts/devnet/generate-four-validator-configs.sh scripts/devnet/run-four-validator-consensus.sh scripts/devnet/run-four-validator-crash-fault.sh
       - name: Build development-only consensus validator
         run: cargo build -p voin-node --features dev-consensus-harness --bin voin-dev-validator
       - name: Generate disposable four-validator identities and configs
@@ -49,6 +49,10 @@ jobs:
         env:
           VOIN_DEVNET_TIMEOUT_SECONDS: "180"
         run: bash scripts/devnet/run-four-validator-consensus.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet"
+      - name: Verify 2/3 quorum with one validator unavailable in four-process devnet
+        env:
+          VOIN_DEVNET_TIMEOUT_SECONDS: "180"
+        run: bash scripts/devnet/run-four-validator-crash-fault.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet"
       - name: Retain process logs, commit evidence, and isolated stores
         if: always()
         uses: actions/upload-artifact@v4
@@ -58,5 +62,6 @@ jobs:
             ${{ runner.temp }}/voin-four-validator-devnet/*.log
             ${{ runner.temp }}/voin-four-validator-devnet/commit-evidence.tsv
             ${{ runner.temp }}/voin-four-validator-devnet/data/
+            ${{ runner.temp }}/voin-four-validator-devnet/fault-one-validator-unavailable/
           if-no-files-found: warn
           retention-days: 14
