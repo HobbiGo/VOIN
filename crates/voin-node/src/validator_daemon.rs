@@ -174,10 +174,8 @@ async fn authenticate_peer(
 async fn hold_connection(stream: &mut TlsPeerStream) -> Result<(), ValidatorDaemonError> {
     // Consensus frames are deliberately not consumed until production
     // signature verification and canonical wire encoding are enabled.
-    loop {
-        let _unexpected_application_frame = stream.read_frame().await?;
-        return Err(ValidatorDaemonError::ConsensusProtocolNotEnabled);
-    }
+    let _unexpected_application_frame = stream.read_frame().await?;
+    Err(ValidatorDaemonError::ConsensusProtocolNotEnabled)
 }
 
 #[derive(Debug, Error)]
