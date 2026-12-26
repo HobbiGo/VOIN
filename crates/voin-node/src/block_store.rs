@@ -190,11 +190,20 @@ fn decode_record(line: &[u8]) -> Result<Block, BlockStoreError> {
     let value: serde_json::Value =
         serde_json::from_slice(line).map_err(BlockStoreError::Json)?;
 
-    // Compatibility path for the original JSONL format.
     if value.get("record_version").is_none() {
-        return serde_json::from_value(value).map_err(BlockStoreError::Json);
+        return decode_legacy_block(value);
     }
+    decode_checksummed_record(value)
+}
 
+/// Compatibility-only decoder for historical plain-Block JSONL records.
+/// Keep this separate from all untrusted network/RPC transaction parsing.
+fn decode_legacy_block(value: serde_json::Value) -> Result<Block, BlockStoreError> {
+    serde_json::from_value(value).map_err(BlockStoreError::Json)
+}
+
+/// Decoder for the current versioned, checksummed storage envelope.
+fn decode_checksummed_record(value: serde_json::Value) -> Result<Block, BlockStoreError> {
     let record: StoredBlockRecord =
         serde_json::from_value(value).map_err(BlockStoreError::Json)?;
     if record.record_version != RECORD_VERSION {
