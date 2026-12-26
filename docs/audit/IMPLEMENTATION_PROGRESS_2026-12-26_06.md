@@ -56,7 +56,13 @@ The first QC verifier attempt failed Clippy because its context parameters excee
 
 The next run passed Clippy but exposed an incorrect test expectation: two of four equal-power validators do not form a quorum. The test was corrected to require three votes for the winning block.
 
-For the current code commit `434b5ba`, the three GitHub Actions workflows were queued/in progress when this report was prepared. **No final CI pass is claimed for this commit yet.** The earlier persistent-safety implementation commit `ec03987` passed Rust L1, Solidity CI, and VOIN Automated Tests; the lock-update implementation commit `6099eb5` also passed those three workflows.
+For the current code commit `434b5ba`:
+- **VOIN Rust L1:** passed; formatting, workspace Clippy with warnings denied, and workspace tests all passed.
+- **VOIN Solidity CI:** passed.
+- **VOIN Automated Tests:** Python tests and Worker checks passed; the gateway container build was still running when this report was updated.
+- **Canonical Protocol Conformance:** not triggered by this consensus change.
+
+The earlier persistent-safety implementation commit `ec03987` and lock-update implementation commit `6099eb5` also passed Rust L1, Solidity CI, and VOIN Automated Tests.
 
 ## 6. Remaining consensus work
 
