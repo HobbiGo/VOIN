@@ -7,10 +7,12 @@
 
 use std::{
     fs::File,
-    io::{self, BufReader},
+    io::{self, BufReader, ReadBuf},
     net::SocketAddr,
     path::Path,
     sync::Arc,
+    pin::Pin,
+    task::{Context, Poll},
 };
 
 use thiserror::Error;
@@ -101,6 +103,46 @@ pub async fn connect_mutual_tls(
         .map_err(|_| TlsTransportError::InvalidServerName)?;
     let stream = connector.connect(name, socket).await.map_err(TlsTransportError::Io)?;
     Ok(TlsPeerStream::Outbound(stream))
+}
+
+impl AsyncRead for TlsPeerStream {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Inbound(stream) => Pin::new(stream).poll_read(cx, buffer),
+            Self::Outbound(stream) => Pin::new(stream).poll_read(cx, buffer),
+        }
+    }
+}
+
+impl AsyncWrite for TlsPeerStream {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Self::Inbound(stream) => Pin::new(stream).poll_write(cx, bytes),
+            Self::Outbound(stream) => Pin::new(stream).poll_write(cx, bytes),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Inbound(stream) => Pin::new(stream).poll_flush(cx),
+            Self::Outbound(stream) => Pin::new(stream).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Self::Inbound(stream) => Pin::new(stream).poll_shutdown(cx),
+            Self::Outbound(stream) => Pin::new(stream).poll_shutdown(cx),
+        }
+    }
 }
 
 impl TlsPeerStream {
