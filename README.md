@@ -133,10 +133,18 @@ Review GitHub Actions results before treating a commit as validated.
 
 ## Current node-storage limitation
 
-The current `voin-node` journal stores committed block references, not complete block
-bodies or application state. It is a development journal, not a production ledger
-database. The next storage milestone must add durable block/state storage, checksummed
-records, snapshots, crash recovery and fault testing.
+The Rust node currently contains two distinct persistence paths. The newer `BlockStore`
+appends complete block records in a versioned checksum envelope, obtains an exclusive
+file lock, validates/replays committed records, and recovers only an unterminated final
+append. `NodeLedger` reconstructs application state by replaying stored blocks from
+genesis and checks the resulting state roots. The older `LedgerJournal` in
+`voin-node/src/lib.rs` remains a reference-only journal and must not be confused with
+`BlockStore`.
+
+This is still development storage, not a production validator database. Snapshots,
+compaction, bounded replay, durable state snapshots, comprehensive fault injection,
+crash/restart testing, and independent recovery review remain outstanding. Do not claim
+production durability or bounded recovery until those gates pass.
 
 ## Security direction
 
