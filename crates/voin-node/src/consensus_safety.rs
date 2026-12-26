@@ -60,6 +60,7 @@ pub struct PersistentSafetyStore {
     path: PathBuf,
     _lock_file: File,
     state: SafetyPayload,
+    poisoned: bool,
 }
 
 impl PersistentSafetyStore {
@@ -114,7 +115,7 @@ impl PersistentSafetyStore {
             },
         };
 
-        Ok(Self { path, _lock_file: lock_file, state })
+        Ok(Self { path, _lock_file: lock_file, state, poisoned: false })
     }
 
     pub fn height(&self) -> u64 { self.state.height }
@@ -131,6 +132,7 @@ impl PersistentSafetyStore {
         phase: VotePhase,
         block_hash: &str,
     ) -> Result<VoteIntentStatus, SafetyStoreError> {
+        self.ensure_healthy()?;
         if height != self.state.height { return Err(SafetyStoreError::UnexpectedHeight); }
         if round < self.state.round { return Err(SafetyStoreError::RoundRegression); }
         if round > self.state.round {
@@ -176,8 +178,14 @@ impl PersistentSafetyStore {
         block_hash: &str,
         certificate_digest: &str,
     ) -> Result<(), SafetyStoreError> {
+        self.ensure_healthy()?;
         if height != self.state.height { return Err(SafetyStoreError::UnexpectedHeight); }
         if round < self.state.round { return Err(SafetyStoreError::RoundRegression); }
+        if round > self.state.round {
+            self.state.round = round;
+            self.state.prevote_intent = None;
+            self.state.precommit_intent = None;
+        }
         if block_hash.trim().is_empty() || certificate_digest.trim().is_empty() {
             return Err(SafetyStoreError::MissingCertificateEvidence);
         }
@@ -204,6 +212,7 @@ impl PersistentSafetyStore {
         commit_certificate_digest: &str,
         next_validator_set_hash: &str,
     ) -> Result<(), SafetyStoreError> {
+        self.ensure_healthy()?;
         if committed_height != self.state.height { return Err(SafetyStoreError::UnexpectedHeight); }
         if committed_block_hash.trim().is_empty()
             || commit_certificate_digest.trim().is_empty()
@@ -224,9 +233,19 @@ impl PersistentSafetyStore {
         self.persist()
     }
 
+    fn ensure_healthy(&self) -> Result<(), SafetyStoreError> {
+        if self.poisoned { Err(SafetyStoreError::Poisoned) } else { Ok(()) }
+    }
+
     fn persist(&mut self) -> Result<(), SafetyStoreError> {
         self.state.sequence = self.state.sequence.checked_add(1).ok_or(SafetyStoreError::SequenceOverflow)?;
         validate_state(&self.state)?;
+        let result = self.persist_inner();
+        if result.is_err() { self.poisoned = true; }
+        result
+    }
+
+    fn persist_inner(&mut self) -> Result<(), SafetyStoreError> {
         let bytes = encode_envelope(&self.state)?;
         let parent = parent_dir(&self.path);
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH)
@@ -301,6 +320,7 @@ pub enum SafetyStoreError {
     #[error("safety store I/O error: {0}")] Io(#[from] std::io::Error),
     #[error("safety store JSON error: {0}")] Json(#[from] serde_json::Error),
     #[error("safety store is already open by another process")] AlreadyOpen,
+    #[error("safety store encountered a persistence failure; reopen before use")] Poisoned,
     #[error("validator ID must not be empty")] EmptyValidatorId,
     #[error("validator set hash must not be empty")] EmptyValidatorSetHash,
     #[error("safety record belongs to a different chain")] WrongChain,
