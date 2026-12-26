@@ -398,6 +398,210 @@ impl BftVoteAccumulator {
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundChange {
+    pub chain_id: u64,
+    pub height: u64,
+    pub target_round: u32,
+    pub validator_set_hash: String,
+    pub validator_id: String,
+    pub highest_prevote_qc: Option<QuorumCertificate>,
+    pub signature: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundChangeCertificate {
+    pub chain_id: u64,
+    pub height: u64,
+    pub target_round: u32,
+    pub validator_set_hash: String,
+    pub messages: Vec<RoundChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoundChangeContext {
+    pub chain_id: u64,
+    pub height: u64,
+    pub target_round: u32,
+    pub validator_set_hash: String,
+}
+
+pub trait RoundChangeVerifier {
+    fn verify(&self, message: &RoundChange) -> bool;
+}
+
+pub fn verify_round_change_certificate<R: RoundChangeVerifier, V: BftVoteVerifier>(
+    certificate: &RoundChangeCertificate, expected: &RoundChangeContext,
+    validators: &ValidatorSet, round_change_verifier: &R, vote_verifier: &V,
+) -> Result<Option<QuorumCertificate>, ConsensusError> {
+    if certificate.chain_id != expected.chain_id || certificate.height != expected.height {
+        return Err(ConsensusError::WrongChain);
+    }
+    if certificate.target_round != expected.target_round || certificate.target_round == 0 {
+        return Err(ConsensusError::WrongRound);
+    }
+    if certificate.validator_set_hash != expected.validator_set_hash {
+        return Err(ConsensusError::WrongValidatorSet);
+    }
+    let mut seen = BTreeMap::<String, ()>::new();
+    let mut power = 0u128;
+    let mut highest: Option<QuorumCertificate> = None;
+    for message in &certificate.messages {
+        if message.chain_id != expected.chain_id || message.height != expected.height
+            || message.target_round != expected.target_round
+            || message.validator_set_hash != expected.validator_set_hash {
+            return Err(ConsensusError::InvalidRoundChangeCertificate);
+        }
+        if seen.insert(message.validator_id.clone(), ()).is_some() {
+            return Err(ConsensusError::DuplicateOrEquivocatingVote);
+        }
+        let voting_power = validators.voting_power(&message.validator_id)
+            .ok_or(ConsensusError::UnknownValidator)?;
+        if !round_change_verifier.verify(message) { return Err(ConsensusError::InvalidSignature); }
+        power = power.checked_add(voting_power as u128).ok_or(ConsensusError::VotingPowerOverflow)?;
+        if let Some(qc) = &message.highest_prevote_qc {
+            if qc.phase != VotePhase::Prevote || qc.round >= expected.target_round {
+                return Err(ConsensusError::InvalidRoundChangeCertificate);
+            }
+            let context = QuorumContext { chain_id: expected.chain_id, height: expected.height,
+                round: qc.round, phase: VotePhase::Prevote,
+                validator_set_hash: expected.validator_set_hash.clone() };
+            verify_quorum_certificate(qc, &context, validators, vote_verifier)
+                .map_err(|_| ConsensusError::InvalidRoundChangeCertificate)?;
+            match &highest {
+                Some(current) if current.round == qc.round && current.block_hash != qc.block_hash =>
+                    return Err(ConsensusError::ConflictingValidRoundCertificates),
+                Some(current) if current.round > qc.round => {},
+                _ => highest = Some(qc.clone()),
+            }
+        }
+    }
+    if !validators.has_quorum(power) { return Err(ConsensusError::InsufficientQuorum); }
+    Ok(highest)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BftRoundStep { Propose, Prevote, Precommit, AwaitingRoundChange, Committed }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BftRoundAction {
+    Precommit(String),
+    PrecommitNil,
+    Commit(String),
+    RequestRoundChange(u32),
+    RoundAdvanced(u32),
+}
+
+/// Explicit round state. Safety-state persistence remains the responsibility of voin-node.
+pub struct BftRoundEngine {
+    chain_id: u64,
+    height: u64,
+    round: u32,
+    validator_set_hash: String,
+    validators: ValidatorSet,
+    step: BftRoundStep,
+    locked: Option<(u32, String, QuorumCertificate)>,
+    valid_round: Option<QuorumCertificate>,
+    committed: Option<(String, QuorumCertificate)>,
+}
+
+impl BftRoundEngine {
+    pub fn new(chain_id: u64, height: u64, round: u32, validator_set_hash: String,
+        validators: ValidatorSet) -> Result<Self, ConsensusError> {
+        if height == 0 { return Err(ConsensusError::InvalidHeight); }
+        if validator_set_hash.trim().is_empty() { return Err(ConsensusError::EmptyValidatorSetHash); }
+        Ok(Self { chain_id, height, round, validator_set_hash, validators,
+            step: BftRoundStep::Propose, locked: None, valid_round: None, committed: None })
+    }
+
+    pub fn height(&self) -> u64 { self.height }
+    pub fn round(&self) -> u32 { self.round }
+    pub fn step(&self) -> BftRoundStep { self.step }
+    pub fn locked_block(&self) -> Option<&str> { self.locked.as_ref().map(|(_, hash, _)| hash.as_str()) }
+    pub fn valid_round(&self) -> Option<u32> { self.valid_round.as_ref().map(|qc| qc.round) }
+    pub fn committed_block(&self) -> Option<&str> { self.committed.as_ref().map(|(hash, _)| hash.as_str()) }
+
+    pub fn enter_prevote(&mut self) -> Result<(), ConsensusError> {
+        if self.step != BftRoundStep::Propose { return Err(ConsensusError::InvalidRoundTransition); }
+        self.step = BftRoundStep::Prevote;
+        Ok(())
+    }
+
+    pub fn record_prevote_qc<V: BftVoteVerifier>(&mut self, qc: QuorumCertificate, verifier: &V)
+        -> Result<BftRoundAction, ConsensusError> {
+        if self.step != BftRoundStep::Prevote { return Err(ConsensusError::InvalidRoundTransition); }
+        let context = QuorumContext { chain_id: self.chain_id, height: self.height, round: self.round,
+            phase: VotePhase::Prevote, validator_set_hash: self.validator_set_hash.clone() };
+        verify_quorum_certificate(&qc, &context, &self.validators, verifier)?;
+        if qc.block_hash.is_empty() {
+            self.step = BftRoundStep::Precommit;
+            return Ok(BftRoundAction::PrecommitNil);
+        }
+        if let Some((locked_round, locked_hash, _)) = &self.locked {
+            if qc.block_hash != *locked_hash && qc.round <= *locked_round {
+                return Err(ConsensusError::LockConflict);
+            }
+        }
+        let block_hash = qc.block_hash.clone();
+        self.valid_round = Some(qc.clone());
+        self.locked = Some((qc.round, block_hash.clone(), qc));
+        self.step = BftRoundStep::Precommit;
+        Ok(BftRoundAction::Precommit(block_hash))
+    }
+
+    pub fn record_precommit_qc<V: BftVoteVerifier>(&mut self, qc: QuorumCertificate, verifier: &V)
+        -> Result<BftRoundAction, ConsensusError> {
+        if self.step != BftRoundStep::Precommit { return Err(ConsensusError::InvalidRoundTransition); }
+        let context = QuorumContext { chain_id: self.chain_id, height: self.height, round: self.round,
+            phase: VotePhase::Precommit, validator_set_hash: self.validator_set_hash.clone() };
+        verify_quorum_certificate(&qc, &context, &self.validators, verifier)?;
+        if qc.block_hash.is_empty() {
+            self.step = BftRoundStep::AwaitingRoundChange;
+            return Ok(BftRoundAction::RequestRoundChange(
+                self.round.checked_add(1).ok_or(ConsensusError::RoundOverflow)?));
+        }
+        if self.locked.as_ref().map(|(_, hash, _)| hash.as_str()) != Some(qc.block_hash.as_str()) {
+            return Err(ConsensusError::CommitWithoutMatchingLock);
+        }
+        let block_hash = qc.block_hash.clone();
+        self.committed = Some((block_hash.clone(), qc));
+        self.step = BftRoundStep::Committed;
+        Ok(BftRoundAction::Commit(block_hash))
+    }
+
+    /// A local timeout requests a later round but never advances consensus state by itself.
+    pub fn on_timeout(&self) -> Result<BftRoundAction, ConsensusError> {
+        if self.step == BftRoundStep::Committed { return Err(ConsensusError::AlreadyCommitted); }
+        Ok(BftRoundAction::RequestRoundChange(
+            self.round.checked_add(1).ok_or(ConsensusError::RoundOverflow)?))
+    }
+
+    pub fn advance_round<R: RoundChangeVerifier, V: BftVoteVerifier>(
+        &mut self, certificate: &RoundChangeCertificate,
+        round_change_verifier: &R, vote_verifier: &V,
+    ) -> Result<BftRoundAction, ConsensusError> {
+        if self.step == BftRoundStep::Committed { return Err(ConsensusError::AlreadyCommitted); }
+        if certificate.target_round <= self.round { return Err(ConsensusError::WrongRound); }
+        let expected = RoundChangeContext { chain_id: self.chain_id, height: self.height,
+            target_round: certificate.target_round, validator_set_hash: self.validator_set_hash.clone() };
+        let highest = verify_round_change_certificate(certificate, &expected, &self.validators,
+            round_change_verifier, vote_verifier)?;
+        if let Some(qc) = highest {
+            if let Some((locked_round, locked_hash, _)) = &self.locked {
+                if qc.block_hash != *locked_hash && qc.round <= *locked_round {
+                    return Err(ConsensusError::LockConflict);
+                }
+            }
+            self.valid_round = Some(qc.clone());
+            self.locked = Some((qc.round, qc.block_hash.clone(), qc));
+        }
+        self.round = certificate.target_round;
+        self.step = BftRoundStep::Propose;
+        Ok(BftRoundAction::RoundAdvanced(self.round))
+    }
+}
+
 pub enum ConsensusError {
     #[error("validator set is empty")] EmptyValidatorSet,
     #[error("validator id is empty")] EmptyValidatorId,
@@ -423,6 +627,13 @@ pub enum ConsensusError {
     #[error("vote is from an unknown validator")] UnknownValidator,
     #[error("vote signature verification failed")] InvalidSignature,
     #[error("validator already voted in this phase and round")] DuplicateOrEquivocatingVote,
+    #[error("invalid round-change certificate")] InvalidRoundChangeCertificate,
+    #[error("conflicting valid-round certificates at the same round")] ConflictingValidRoundCertificates,
+    #[error("invalid BFT round state transition")] InvalidRoundTransition,
+    #[error("round change conflicts with the persisted lock")] LockConflict,
+    #[error("commit certificate does not match the locked block")] CommitWithoutMatchingLock,
+    #[error("consensus height is already committed")] AlreadyCommitted,
+    #[error("round counter overflow")] RoundOverflow,
 }
 
 #[cfg(test)]
