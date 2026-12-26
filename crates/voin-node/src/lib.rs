@@ -18,6 +18,7 @@ pub mod p2p;
 pub mod ledger;
 pub mod rpc;
 pub mod snapshot_store;
+pub mod transport;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {
