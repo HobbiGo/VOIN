@@ -548,5 +548,22 @@ mod byzantine_network_simulation {
             accumulator.record_vote(vote, &AcceptVotes),
             Err(voin_consensus::ConsensusError::DuplicateOrEquivocatingVote)
         ));
+
+        // A sender may have durably reserved a sequence before a failed
+        // connection write. A later strictly increasing sequence is valid;
+        // duplicates and regressions remain rejected.
+        let reconnect_frame = ConsensusWireFrame {
+            protocol_version: P2P_PROTOCOL_VERSION, chain_id: 71,
+            sender_id: "v4".into(), sequence: 5,
+            message: ConsensusWireMessage::Vote(BftVote {
+                chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+                validator_set_hash: "set-A".into(), validator_id: "v4".into(),
+                block_hash: "block-honest".into(), signature: b"vote-ok".to_vec(),
+            }),
+        };
+        sessions[3].receive_frame(
+            &encode_frame(&reconnect_frame).unwrap(), &context, &validators, &verifiers,
+        ).unwrap();
+        assert_eq!(sessions[3].last_sequence(), 5);
     }
 }
