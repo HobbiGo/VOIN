@@ -207,28 +207,27 @@ impl BftVoteAccumulator {
             return Err(ConsensusError::DuplicateOrEquivocatingVote);
         }
         self.votes.insert(vote.validator_id.clone(), vote);
-        let mut power = 0u128;
-        let mut matching = Vec::new();
+        let mut by_block: BTreeMap<String, (u128, Vec<BftVote>)> = BTreeMap::new();
         for (validator_id, stored) in &self.votes {
-            if stored.block_hash == self.votes.values().next().map(|v| v.block_hash.as_str()).unwrap_or_default() {
-                if let Some(voting_power) = self.validators.voting_power(validator_id) {
-                    power = power.checked_add(voting_power as u128)
-                        .ok_or(ConsensusError::VotingPowerOverflow)?;
-                    matching.push(stored.clone());
-                }
+            if let Some(voting_power) = self.validators.voting_power(validator_id) {
+                let entry = by_block.entry(stored.block_hash.clone()).or_default();
+                entry.0 = entry.0.checked_add(voting_power as u128)
+                    .ok_or(ConsensusError::VotingPowerOverflow)?;
+                entry.1.push(stored.clone());
             }
         }
-        if self.validators.has_quorum(power) {
-            let block_hash = matching.first().map(|v| v.block_hash.clone()).unwrap_or_default();
-            return Ok(BftVoteDecision::QuorumReached(QuorumCertificate {
-                chain_id: self.chain_id,
-                height: self.height,
-                round: self.round,
-                phase: self.phase,
-                validator_set_hash: self.validator_set_hash.clone(),
-                block_hash,
-                votes: matching,
-            }));
+        for (block_hash, (power, votes)) in by_block {
+            if self.validators.has_quorum(power) {
+                return Ok(BftVoteDecision::QuorumReached(QuorumCertificate {
+                    chain_id: self.chain_id,
+                    height: self.height,
+                    round: self.round,
+                    phase: self.phase,
+                    validator_set_hash: self.validator_set_hash.clone(),
+                    block_hash,
+                    votes,
+                }));
+            }
         }
         Ok(BftVoteDecision::Pending)
     }
