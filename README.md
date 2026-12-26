@@ -9,6 +9,23 @@ execution, cryptographic vote verification, and durable full-state storage are s
 under development. Do not operate a mainnet validator or claim production finality or
 a measured TPS guarantee from this repository state.
 
+## Ecosystem direction
+
+VOIN is designed as **one integrated ecosystem with technically independent modules**:
+
+- **Layer-1 Blockchain:** canonical ledger, deterministic execution, and validator consensus.
+- **AI Network:** off-chain compute and AI services integrated through explicit APIs and settlement.
+- **Quantum-Resistant Security:** cryptographic agility and a staged post-quantum migration path, including ML-DSA evaluation.
+- **Multi-Chain:** isolated adapters and independently reviewed interoperability with external networks.
+
+These domains share protocol governance and developer standards, but retain separate processes,
+permissions, release cycles, and trust boundaries. AI providers, bridge relayers, gateways,
+wallets, and indexers must never bypass or control Layer-1 consensus.
+
+**Authoritative architecture document:** [VOIN Master Technical Blueprint v1.0](docs/VOIN_MASTER_TECHNICAL_BLUEPRINT_v1.0.md).
+This blueprint defines the target architecture and roadmap; it does not imply that every
+described module is already implemented or production-ready.
+
 ## Project structure
 
 | Path | Role | Status |
@@ -76,6 +93,7 @@ node-local storage.
 
 ## Development documents
 
+- [VOIN Master Technical Blueprint v1.0](docs/VOIN_MASTER_TECHNICAL_BLUEPRINT_v1.0.md) — authoritative integrated ecosystem architecture and implementation roadmap.
 - [Rust L1 foundation](docs/RUST_L1_FOUNDATION.md)
 - [Consensus and validator testnet milestone](docs/CONSENSUS_VALIDATOR_TESTNET.md)
 - [Security release gates](docs/SECURITY_RELEASE_GATES.md)
