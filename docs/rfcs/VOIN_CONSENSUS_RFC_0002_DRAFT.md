@@ -171,7 +171,7 @@ Property-based and model-based tests should explore short adversarial schedules.
 
 ## 11. Open decisions
 
-1. Deterministic weighted proposer-selection algorithm and tie-breaking.
+1. Deterministic weighted proposer-selection algorithm and tie-breaking. A provisional SHA-256 domain-separated, rejection-sampled weighted candidate now exists in voin-consensus; canonical seed encodings, entropy/grinding analysis, validator-set ordering rules, and independent review remain open.
 2. Exact round-change quorum/evidence threshold and timeout progression.
 3. Exact valid-round certificate selection and lock-unlock condition.
 4. Canonical certificate representation and signing bytes, dependent on RFC 0001.
@@ -185,9 +185,9 @@ No wire format, proposer algorithm, or production consensus rule is frozen by th
 
 The repository currently contains:
 - a weighted vote/quorum building block in `voin-consensus`;
-- a set-bound `BftVote` envelope, per-block vote accumulator, and external quorum-certificate verification function;
+- a set-bound `BftVote` envelope, per-block vote accumulator, external quorum-certificate verification function, and provisional deterministic weighted proposer-selection candidate;
 - a persistent validator safety store in `voin-node` with persist-before-sign intents, anti-equivocation checks, lock persistence, certificate-gated round/height transitions, checksums, and process locking.
 
-It does not yet contain a complete BFT proposal/round engine, authenticated validator network, or independent safety proof/review. The safety-store certificate APIs trust the caller to have verified the relevant certificate and must not be exposed directly to untrusted input.
+It does not yet contain a complete BFT proposal/round engine, authenticated validator network, or independent safety proof/review. The proposer-selection candidate is not frozen and must not be treated as a production consensus rule. The safety-store certificate APIs trust the caller to have verified the relevant certificate and must not be exposed directly to untrusted input.
 
 **Status: Draft / development only / not approved for production.**
