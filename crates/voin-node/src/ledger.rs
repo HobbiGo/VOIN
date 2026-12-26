@@ -101,6 +101,25 @@ impl NodeLedger {
         }
         self.append_block(block)
     }
+    /// Authenticated variant of commit-certificate-bound block persistence.
+    pub fn append_committed_authenticated_block(
+        &mut self,
+        block: Block,
+        certificate: &voin_consensus::QuorumCertificate,
+        signed_transactions: &[SignedTransaction],
+        policies: &BTreeMap<String, AccountSignaturePolicy>,
+    ) -> Result<String, NodeLedgerError> {
+        let block_hash = block.hash().map_err(BlockStoreError::Protocol)?;
+        if certificate.phase != voin_consensus::VotePhase::Precommit
+            || certificate.block_hash != block_hash
+            || certificate.chain_id != block.header.chain_id
+            || certificate.height != block.header.height
+            || certificate.block_hash.is_empty()
+        {
+            return Err(NodeLedgerError::CommitCertificateBlockMismatch);
+        }
+        self.append_authenticated_block(block, signed_transactions, policies)
+    }
     /// Verifies each signed transaction against the sender's authorized policy before state execution and persistence.
     pub fn append_authenticated_block(
         &mut self,
