@@ -588,13 +588,18 @@ impl BftRoundEngine {
         let highest = verify_round_change_certificate(certificate, &expected, &self.validators,
             round_change_verifier, vote_verifier)?;
         if let Some(qc) = highest {
-            if let Some((locked_round, locked_hash, _)) = &self.locked {
-                if qc.block_hash != *locked_hash && qc.round <= *locked_round {
-                    return Err(ConsensusError::LockConflict);
+            if !qc.block_hash.is_empty() {
+                match &self.locked {
+                    Some((locked_round, locked_hash, _)) if qc.round < *locked_round => {},
+                    Some((locked_round, locked_hash, _))
+                        if qc.round == *locked_round && qc.block_hash != *locked_hash =>
+                        return Err(ConsensusError::LockConflict),
+                    _ => {
+                        self.valid_round = Some(qc.clone());
+                        self.locked = Some((qc.round, qc.block_hash.clone(), qc));
+                    }
                 }
             }
-            self.valid_round = Some(qc.clone());
-            self.locked = Some((qc.round, qc.block_hash.clone(), qc));
         }
         self.round = certificate.target_round;
         self.step = BftRoundStep::Propose;
