@@ -1,3 +1,4 @@
+pub mod signing;
 //! Deterministic weighted-voting state machine for VOIN.
 //! This is a protocol building block, not a complete production BFT protocol.
 //! Callers must provide audited signature verification before votes are accepted.
