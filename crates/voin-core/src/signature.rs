@@ -98,8 +98,20 @@ pub fn parse_network_signed_transaction_json(
 
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
+    struct NetworkTransactionInput {
+        chain_id: u64,
+        sender: String,
+        recipient: String,
+        amount: u64,
+        fee: u64,
+        nonce: u64,
+        data: std::collections::BTreeMap<String, String>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
     struct NetworkSignedTransaction {
-        transaction: crate::NetworkTransactionInput,
+        transaction: NetworkTransactionInput,
         signatures: Vec<NetworkSignatureEntry>,
     }
 
