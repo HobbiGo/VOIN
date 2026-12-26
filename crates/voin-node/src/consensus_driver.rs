@@ -9,8 +9,9 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use thiserror::Error;
 use voin_consensus::{
-    BftVote, BftVoteAccumulator, BftVoteDecision, ConsensusError, ProposalBlockVerifier,
-    select_weighted_proposer, BftProposal, QuorumCertificate, RoundChange, RoundChangeCertificate, ValidatorSet, VotePhase,
+    verify_quorum_certificate, BftVote, BftVoteAccumulator, BftVoteDecision, BftRoundStep,
+    ConsensusError, ProposalBlockVerifier, QuorumContext, select_weighted_proposer,
+    BftProposal, QuorumCertificate, RoundChange, RoundChangeCertificate, ValidatorSet, VotePhase,
 };
 use voin_core::{Block, signature::{AccountSignaturePolicy, SignedTransaction}};
 use crate::{
@@ -50,6 +51,7 @@ where
     precommit_accumulator: BftVoteAccumulator,
     committed: bool,
     applied_prevote_qc: Option<(u64, u32, String)>,
+    pending_prevote_qc: Option<QuorumCertificate>,
     round_changes: BTreeMap<(u32, String), RoundChange>,
     round_change_intent: Option<PersistentRoundChangeIntentStore>,
 }
@@ -88,6 +90,7 @@ where
             runtime, crypto, block_verifier, commit_resolver, validators, parent_hash,
             prevote_accumulator, precommit_accumulator, committed: false,
             applied_prevote_qc: None,
+            pending_prevote_qc: None,
             round_changes: BTreeMap::new(),
             round_change_intent: None,
         })
@@ -166,6 +169,11 @@ where
         proposal: &voin_consensus::BftProposal,
     ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
         self.ensure_active()?;
+        if self.pending_prevote_qc.as_ref()
+            .is_some_and(|qc| qc.block_hash != proposal.block_hash)
+        {
+            return Err(ConsensusDriverError::ConflictingPendingPrevoteQc);
+        }
         let action = self.runtime.decide_prevote(
             Some(proposal), &self.parent_hash, &self.crypto, &self.block_verifier, &self.crypto,
         )?;
@@ -177,6 +185,9 @@ where
         let vote = self.sign_local_vote(VotePhase::Prevote, &block_hash)?;
         let mut messages = vec![ConsensusWireMessage::Vote(vote.clone())];
         self.record_local_vote(vote, &mut messages)?;
+        if let Some(qc) = self.pending_prevote_qc.take() {
+            messages.extend(self.handle_qc(qc)?);
+        }
         Ok(messages)
     }
 
@@ -214,6 +225,24 @@ where
         }
         match qc.phase {
             VotePhase::Prevote => {
+                if self.runtime.engine().step() == BftRoundStep::Propose {
+                    let context = QuorumContext {
+                        chain_id: qc.chain_id,
+                        height: qc.height,
+                        round: qc.round,
+                        phase: VotePhase::Prevote,
+                        validator_set_hash: qc.validator_set_hash.clone(),
+                    };
+                    verify_quorum_certificate(&qc, &context, &self.validators, &self.crypto)?;
+                    if let Some(pending) = &self.pending_prevote_qc {
+                        if pending.block_hash != qc.block_hash {
+                            return Err(ConsensusDriverError::ConflictingPendingPrevoteQc);
+                        }
+                        return Ok(Vec::new());
+                    }
+                    self.pending_prevote_qc = Some(qc);
+                    return Ok(Vec::new());
+                }
                 let qc_identity = (qc.height, qc.round, qc.block_hash.clone());
                 if self.applied_prevote_qc.as_ref() == Some(&qc_identity) {
                     return Ok(Vec::new());
@@ -480,6 +509,8 @@ pub enum ConsensusDriverError {
     InvalidRoundChange,
     #[error("validator sent more than one round-change message for the same target round")]
     DuplicateRoundChange,
+    #[error("a buffered prevote QC conflicts with the subsequently received proposal")]
+    ConflictingPendingPrevoteQc,
     #[error("round-change quorum power overflow")]
     VotingPowerOverflow,
     #[error(transparent)]
