@@ -47,7 +47,7 @@ Seven tests cover:
 For implementation commit `ec039877adcd37a54939c26cc61228c41a62d5f1`:
 - **VOIN Rust L1:** passed; formatting, workspace Clippy with warnings denied, and workspace tests passed.
 - **VOIN Solidity CI:** passed.
-- **VOIN Automated Tests:** Python tests and Worker checks passed; gateway container build was still running when this report was prepared.
+- **VOIN Automated Tests:** passed; Python tests, Worker checks, and gateway container build all completed successfully.
 - **Canonical Protocol Conformance:** not triggered by this consensus-storage change.
 
 An earlier intermediate revision failed Clippy because of one unused test import and a missing mutable test binding. Both were corrected before the successful Rust L1 run.
