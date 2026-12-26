@@ -28,6 +28,7 @@ pub mod validator_daemon;
 pub mod validator_config;
 pub mod validator_keys;
 pub mod software_key_store;
+pub mod external_signer;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {
