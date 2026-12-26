@@ -13,6 +13,7 @@ use thiserror::Error;
 pub mod block_store;
 pub mod consensus_safety;
 pub mod consensus_evidence;
+pub mod consensus_runtime;
 pub mod ledger;
 pub mod rpc;
 pub mod snapshot_store;
