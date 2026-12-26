@@ -199,43 +199,48 @@ pub trait ProposalBlockVerifier {
     fn verify_block(&self, proposal: &BftProposal) -> bool;
 }
 
+/// Consensus context required to validate a proposal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposalContext {
+    pub chain_id: u64,
+    pub height: u64,
+    pub round: u32,
+    pub validator_set_hash: String,
+    pub parent_hash: String,
+}
+
 /// Verify proposer authorization, block validity, signature, and optional valid-round proof.
 pub fn verify_bft_proposal<P, B, V>(
-    proposal: &BftProposal, chain_id: u64, height: u64, round: u32,
-    validator_set_hash: &str, parent_hash: &str, validators: &ValidatorSet,
+    proposal: &BftProposal, expected: &ProposalContext, validators: &ValidatorSet,
     proposal_verifier: &P, block_verifier: &B, vote_verifier: &V,
 ) -> Result<(), ConsensusError>
 where P: BftProposalVerifier, B: ProposalBlockVerifier, V: BftVoteVerifier {
-    if proposal.chain_id != chain_id { return Err(ConsensusError::WrongChain); }
-    if proposal.height != height || proposal.round != round {
+    if proposal.chain_id != expected.chain_id { return Err(ConsensusError::WrongChain); }
+    if proposal.height != expected.height || proposal.round != expected.round {
         return Err(ConsensusError::WrongRoundOrPhase);
     }
-    if proposal.validator_set_hash != validator_set_hash {
-        return Err(ConsensusError::WrongValidatorSet);
-    }
-    if proposal.parent_hash != parent_hash { return Err(ConsensusError::WrongProposalParent); }
+    if proposal.validator_set_hash != expected.validator_set_hash { return Err(ConsensusError::WrongValidatorSet); }
+    if proposal.parent_hash != expected.parent_hash { return Err(ConsensusError::WrongProposalParent); }
     if proposal.block_hash.trim().is_empty() || proposal.proposer_id.trim().is_empty() {
         return Err(ConsensusError::InvalidProposal);
     }
-    let expected = select_weighted_proposer(validators, chain_id, height, round, validator_set_hash, parent_hash)?;
-    if proposal.proposer_id != expected { return Err(ConsensusError::UnauthorizedProposer); }
+    let selected = select_weighted_proposer(validators, expected.chain_id, expected.height, expected.round,
+        &expected.validator_set_hash, &expected.parent_hash)?;
+    if proposal.proposer_id != selected { return Err(ConsensusError::UnauthorizedProposer); }
     if !block_verifier.verify_block(proposal) { return Err(ConsensusError::InvalidProposalBlock); }
-    match &proposal.valid_round_certificate {
-        Some(qc) => {
-            if qc.phase != VotePhase::Prevote || qc.round >= round || qc.block_hash != proposal.block_hash {
-                return Err(ConsensusError::InvalidValidRoundProof);
-            }
-            let context = QuorumContext { chain_id, height, round: qc.round, phase: VotePhase::Prevote,
-                validator_set_hash: validator_set_hash.to_owned() };
-            verify_quorum_certificate(qc, &context, validators, vote_verifier)
-                .map_err(|_| ConsensusError::InvalidValidRoundProof)?;
+    if let Some(qc) = &proposal.valid_round_certificate {
+        if qc.phase != VotePhase::Prevote || qc.round >= expected.round || qc.block_hash != proposal.block_hash {
+            return Err(ConsensusError::InvalidValidRoundProof);
         }
-        None if round == 0 => {},
-        None => {},
+        let context = QuorumContext { chain_id: expected.chain_id, height: expected.height, round: qc.round,
+            phase: VotePhase::Prevote, validator_set_hash: expected.validator_set_hash.clone() };
+        verify_quorum_certificate(qc, &context, validators, vote_verifier)
+            .map_err(|_| ConsensusError::InvalidValidRoundProof)?;
     }
     if !proposal_verifier.verify(proposal) { return Err(ConsensusError::InvalidProposalSignature); }
     Ok(())
 }
+
 /// A quorum certificate contains one authenticated vote per validator,
 /// ordered by validator ID for deterministic in-memory representation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -447,7 +452,7 @@ mod tests {
         let proposal = BftProposal { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(),
             proposer_id: proposer, parent_hash: "genesis".into(), block_hash: "block-A".into(),
             block_data: b"block-bytes".to_vec(), valid_round_certificate: None, signature: b"proposal-valid".to_vec() };
-        assert_eq!(verify_bft_proposal(&proposal, 71, 1, 0, "set-A", "genesis", &set,
+        assert_eq!(verify_bft_proposal(&proposal, &ProposalContext { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(), parent_hash: "genesis".into() }, &set,
             &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Ok(()));
         let mut wrong_parent = proposal.clone();
         wrong_parent.parent_hash = "other".into();
@@ -461,11 +466,11 @@ mod tests {
         let mut proposal = BftProposal { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(),
             proposer_id: "not-the-proposer".into(), parent_hash: "genesis".into(), block_hash: "block-A".into(),
             block_data: b"block-bytes".to_vec(), valid_round_certificate: None, signature: b"proposal-valid".to_vec() };
-        assert_eq!(verify_bft_proposal(&proposal, 71, 1, 0, "set-A", "genesis", &set,
+        assert_eq!(verify_bft_proposal(&proposal, &ProposalContext { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(), parent_hash: "genesis".into() }, &set,
             &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::UnauthorizedProposer));
         proposal.proposer_id = select_weighted_proposer(&set, 71, 1, 0, "set-A", "genesis").unwrap();
         proposal.block_data.clear();
-        assert_eq!(verify_bft_proposal(&proposal, 71, 1, 0, "set-A", "genesis", &set,
+        assert_eq!(verify_bft_proposal(&proposal, &ProposalContext { chain_id: 71, height: 1, round: 0, validator_set_hash: "set-A".into(), parent_hash: "genesis".into() }, &set,
             &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::InvalidProposalBlock));
     }
 
