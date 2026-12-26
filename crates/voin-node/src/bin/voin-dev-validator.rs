@@ -68,9 +68,14 @@ impl CommitPayloadResolver for FixtureCommitResolver {
     }
 }
 
+struct DevnetKeyMaterial {
+    registry: BTreeMap<String, ValidatorPublicKey>,
+    local_secret: [u8; 32],
+}
+
 fn test_key_registry(
     validators: &ValidatorSet,
-) -> Result<(BTreeMap<String, ValidatorPublicKey>, [u8; 32]), Box<dyn std::error::Error>> {
+) -> Result<DevnetKeyMaterial, Box<dyn std::error::Error>> {
     let mut registry = BTreeMap::new();
     let mut local_secret = None;
     for index in 1u8..=4 {
@@ -88,7 +93,10 @@ fn test_key_registry(
             local_secret = Some(secret);
         }
     }
-    Ok((registry, local_secret.ok_or("local validator ID is not one of validator-1..validator-4")?))
+    Ok(DevnetKeyMaterial {
+        registry,
+        local_secret: local_secret.ok_or("local validator ID is not one of validator-1..validator-4")?,
+    })
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -107,13 +115,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     fs::create_dir_all(&config.data_dir)?;
     let validators = config.validator_set()?;
-    let (registry, secret) = test_key_registry(&validators)?;
+    let key_material = test_key_registry(&validators)?;
     let provider = Arc::new(InMemorySoftwareValidatorKeyProvider::new(
         local_id.clone(),
         ValidatorSignatureAlgorithm::EcdsaSecp256k1Sha256V1,
-        Some(&secret),
+        Some(&key_material.local_secret),
         None,
-        registry,
+        key_material.registry,
     )?);
     let crypto = ProviderBackedConsensusCrypto::new(Arc::clone(&provider))?;
 
