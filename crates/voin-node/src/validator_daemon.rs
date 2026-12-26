@@ -24,6 +24,7 @@ use crate::{
     validator_config::{ValidatorConfigError, ValidatorRuntimeConfig},
     peer_supervision::PeerReconnectBackoff,
     peer_replay::{PersistentPeerReplayStore, InboundDisposition, PeerReplayError},
+    health::{serve_health_endpoint, ValidatorHealth, HealthEndpointError},
 };
 
 const PEER_HELLO_PROTOCOL_VERSION: u16 = 1;
@@ -65,6 +66,17 @@ impl ValidatorDaemon {
         let local_addr = server.local_addr()?;
         let config = Arc::new(config);
         let (broadcast_tx, _) = broadcast::channel::<crate::p2p::ConsensusWireMessage>(1024);
+        let health = Arc::new(ValidatorHealth::default());
+        health.set_ready(true);
+        if let Some(address) = config.health_listen_addr {
+            let health_server = Arc::clone(&health);
+            tokio::spawn(async move {
+                if let Err(error) = serve_health_endpoint(address, health_server.clone()).await {
+                    health_server.set_ready(false);
+                    eprintln!("validator_health_endpoint_failed error={error}");
+                }
+            });
+        }
         println!("voin_consensus_daemon_started validator_id={} chain_id={} listen={} consensus=ENABLED_DEVNET_ONLY",
             config.validator_id, config.chain_id, local_addr);
 
@@ -73,6 +85,7 @@ impl ValidatorDaemon {
             let peer = peer.clone();
             let driver = Arc::clone(&driver);
             let tx = broadcast_tx.clone();
+            let health = Arc::clone(&health);
             tokio::spawn(async move {
                 let mut reconnect_backoff = PeerReconnectBackoff::default();
                 loop {
@@ -86,13 +99,18 @@ impl ValidatorDaemon {
                                 Ok(()) => {
                                     reconnect_backoff.reset();
                                     let rx = tx.subscribe();
+                                    health.peer_connected();
                                     if let Err(error) = serve_consensus_peer(
-                                        stream, &peer.validator_id, &config, driver.clone(), tx.clone(), rx,
+                                        stream, &peer.validator_id, &config, driver.clone(), tx.clone(), rx, health.clone(),
                                     ).await {
                                         eprintln!("consensus_peer_disconnected remote={} error={error}", peer.validator_id);
                                     }
+                                    health.peer_disconnected();
                                 }
-                                Err(error) => eprintln!("consensus_peer_authentication_failed remote={} error={error}", peer.validator_id),
+                                Err(error) => {
+                                    health.record_peer_auth_failure();
+                                    eprintln!("consensus_peer_authentication_failed remote={} error={error}", peer.validator_id);
+                                },
                             }
                         }
                         Err(error) => eprintln!("consensus_peer_connect_retry remote={} error={error}", peer.validator_id),
@@ -107,6 +125,7 @@ impl ValidatorDaemon {
             let config = Arc::clone(&config);
             let driver = Arc::clone(&driver);
             let tx = broadcast_tx.clone();
+            let health = Arc::clone(&health);
             tokio::spawn(async move {
                 let peer_id = match stream.peer_certificate_der()
                     .and_then(|der| config.validator_id_for_tls_certificate(der)
@@ -120,13 +139,18 @@ impl ValidatorDaemon {
                 match authenticate_peer(&config, &peer_id, &mut stream).await {
                     Ok(()) => {
                         let rx = tx.subscribe();
+                        health.peer_connected();
                         if let Err(error) = serve_consensus_peer(
-                            stream, &peer_id, &config, driver, tx, rx,
+                            stream, &peer_id, &config, driver, tx, rx, health.clone(),
                         ).await {
                             eprintln!("consensus_peer_disconnected remote={} error={error}", peer_id);
                         }
+                        health.peer_disconnected();
                     }
-                    Err(error) => eprintln!("consensus_peer_authentication_failed remote={} error={error}", peer_id),
+                    Err(error) => {
+                        health.record_peer_auth_failure();
+                        eprintln!("consensus_peer_authentication_failed remote={} error={error}", peer_id);
+                    },
                 }
             });
         }
@@ -173,6 +197,17 @@ impl ValidatorDaemon {
         ).await?);
         let local_addr = server.local_addr()?;
         let config = Arc::new(config);
+        let health = Arc::new(ValidatorHealth::default());
+        health.set_ready(true);
+        if let Some(address) = config.health_listen_addr {
+            let health_server = Arc::clone(&health);
+            tokio::spawn(async move {
+                if let Err(error) = serve_health_endpoint(address, health_server.clone()).await {
+                    health_server.set_ready(false);
+                    eprintln!("validator_health_endpoint_failed error={error}");
+                }
+            });
+        }
 
         println!(
             "validator_daemon_started validator_id={} chain_id={} listen={} consensus=DISABLED",
@@ -246,6 +281,7 @@ async fn serve_consensus_peer<K, B, C>(
     driver: Arc<Mutex<PersistentConsensusDriver<K, B, C>>>,
     broadcast_tx: broadcast::Sender<crate::p2p::ConsensusWireMessage>,
     mut broadcast_rx: broadcast::Receiver<crate::p2p::ConsensusWireMessage>,
+    health: Arc<ValidatorHealth>,
 ) -> Result<(), ValidatorDaemonError>
 where
     K: ValidatorKeyProvider + 'static,
@@ -273,6 +309,7 @@ where
                 }
                 let outgoing = driver.lock().await.receive_authenticated_frame(&mut session, &bytes)?;
                 replay.record_inbound(peer_id, frame.sequence, &bytes)?;
+                health.record_inbound();
                 for message in outgoing { let _ = broadcast_tx.send(message); }
             }
             event = broadcast_rx.recv() => {
@@ -287,6 +324,7 @@ where
                             message,
                         };
                         write_bounded_frame(&mut writer, &encode_frame(&frame)?).await?;
+                        health.record_outbound();
                     }
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(broadcast::error::RecvError::Closed) => return Ok(()),
@@ -395,6 +433,8 @@ pub enum ValidatorDaemonError {
     InvalidPeerFrame,
     #[error(transparent)]
     PeerReplay(#[from] PeerReplayError),
+    #[error(transparent)]
+    HealthEndpoint(#[from] HealthEndpointError),
     #[error("consensus frame length is empty or exceeds the protocol limit")]
     InvalidConsensusFrameLength,
 }
