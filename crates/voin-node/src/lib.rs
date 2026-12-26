@@ -19,6 +19,7 @@ pub mod ledger;
 pub mod rpc;
 pub mod snapshot_store;
 pub mod transport;
+pub mod validator_config;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {
