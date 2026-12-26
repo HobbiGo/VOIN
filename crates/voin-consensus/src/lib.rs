@@ -557,12 +557,6 @@ impl BftRoundEngine {
         Ok(decision)
     }
 
-    pub fn enter_prevote(&mut self) -> Result<(), ConsensusError> {
-        if self.step != BftRoundStep::Propose { return Err(ConsensusError::InvalidRoundTransition); }
-        self.step = BftRoundStep::Prevote;
-        Ok(())
-    }
-
     pub fn record_prevote_qc<V: BftVoteVerifier>(&mut self, qc: QuorumCertificate, verifier: &V)
         -> Result<BftRoundAction, ConsensusError> {
         if self.step != BftRoundStep::Prevote { return Err(ConsensusError::InvalidRoundTransition); }
@@ -787,7 +781,7 @@ mod tests {
     #[test]
     fn prevote_decision_keeps_lock_without_sufficient_valid_round_proof() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        engine.enter_prevote().unwrap();
+        engine.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
         let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
             validator_set_hash: "set-A".into(), messages: vec![
@@ -805,7 +799,7 @@ mod tests {
     #[test]
     fn prevote_decision_unlocks_only_with_verified_higher_valid_round() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        engine.enter_prevote().unwrap();
+        engine.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
         let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 2,
             validator_set_hash: "set-A".into(), messages: vec![
@@ -827,7 +821,7 @@ mod tests {
         assert_eq!(unlocked.decide_prevote(None, "genesis", &ProposalTestVerifier,
             &ProposalTestVerifier, &BftTestVerifier).unwrap(), BftRoundAction::PrevoteNil);
         let mut locked = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        locked.enter_prevote().unwrap();
+        locked.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         locked.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
         let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
             validator_set_hash: "set-A".into(), messages: vec![
@@ -841,7 +835,7 @@ mod tests {
     #[test]
     fn round_engine_locks_on_prevote_qc_and_commits_only_matching_precommit_qc() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        engine.enter_prevote().unwrap();
+        engine.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         assert_eq!(engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap(),
             BftRoundAction::Precommit("block-A".into()));
         assert_eq!(engine.locked_block(), Some("block-A"));
@@ -856,7 +850,7 @@ mod tests {
     #[test]
     fn verified_precommit_qc_commits_even_without_a_local_lock() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        engine.enter_prevote().unwrap();
+        engine.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, ""), &BftTestVerifier).unwrap();
         assert_eq!(engine.locked_block(), None);
         assert_eq!(engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, "block-A"), &BftTestVerifier).unwrap(),
@@ -867,7 +861,7 @@ mod tests {
     #[test]
     fn round_engine_rejects_precommit_without_matching_lock() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        engine.enter_prevote().unwrap();
+        engine.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
         assert_eq!(engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, "block-B"), &BftTestVerifier),
             Err(ConsensusError::ConflictingCommitWithLocalLock));
@@ -884,7 +878,7 @@ mod tests {
     #[test]
     fn round_change_quorum_advances_round_and_preserves_existing_lock() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        engine.enter_prevote().unwrap();
+        engine.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         let prevote = qc_for(VotePhase::Prevote, 0, "block-A");
         engine.record_prevote_qc(prevote.clone(), &BftTestVerifier).unwrap();
         let certificate = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
@@ -929,7 +923,7 @@ mod tests {
     #[test]
     fn nil_precommit_certificate_requests_round_change_without_commit() {
         let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
-        engine.enter_prevote().unwrap();
+        engine.decide_prevote(None, "genesis", &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier).unwrap();
         engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, ""), &BftTestVerifier).unwrap();
         let action = engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, ""), &BftTestVerifier).unwrap();
         assert_eq!(action, BftRoundAction::RequestRoundChange(1));
