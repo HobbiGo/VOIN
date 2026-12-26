@@ -223,8 +223,9 @@ mod tests {
             assert_eq!(store.reserve_outbound("validator-2").unwrap(), 2);
             assert_eq!(store.record_inbound("validator-2", 1, b"frame-1").unwrap(), InboundDisposition::ExactRetry);
             assert!(matches!(store.record_inbound("validator-2", 1, b"tampered"), Err(PeerReplayError::ConflictingReplay)));
-            assert!(matches!(store.record_inbound("validator-2", 3, b"gap"), Err(PeerReplayError::OutOfOrder)));
-            assert_eq!(store.record_inbound("validator-2", 2, b"frame-2").unwrap(), InboundDisposition::Accepted);
+            assert_eq!(store.record_inbound("validator-2", 3, b"gap").unwrap(), InboundDisposition::Accepted);
+            assert_eq!(store.last_inbound("validator-2"), 3);
+            assert!(matches!(store.record_inbound("validator-2", 2, b"late"), Err(PeerReplayError::OutOfOrder)));
         }
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(path.with_extension("peer-replay.lock"));
