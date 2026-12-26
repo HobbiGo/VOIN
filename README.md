@@ -26,6 +26,64 @@ wallets, and indexers must never bypass or control Layer-1 consensus.
 This blueprint defines the target architecture and roadmap; it does not imply that every
 described module is already implemented or production-ready.
 
+## Fixed development workflow
+
+This is the default execution order for work on the VOIN repository. Treat the Master
+Technical Blueprint v1.0 as the architecture baseline. Work proceeds one milestone at a
+time; do not start downstream modules as production features while their prerequisites
+remain unverified.
+
+### Delivery sequence
+
+| Order | Milestone | Required outcome before moving forward |
+| --- | --- | --- |
+| 0 | **Baseline and repository audit** | Confirm `main` is the source of truth, identify active versus legacy components, establish CI checks, and record the current implementation state. |
+| 1 | **Protocol RFC and wire-format freeze** | Specify canonical serialization, domain separation, chain/network IDs, transaction envelope, hash rules, signature-suite identifiers, versioning, and compatibility rules. Add test vectors before implementation. |
+| 2 | **Cryptographic foundation** | Implement and test the verifier/key interfaces, transaction and vote signature validation, key registration/rotation rules, and cryptographic agility. Evaluate ML-DSA against applicable standards and libraries; do not claim PQ security merely because a dependency is present. |
+| 3 | **Core types and deterministic state transition** | Finalize block, transaction, account/state, receipt, error, and validation types with deterministic behavior and reproducible tests. |
+| 4 | **Durable node storage** | Store complete block data and state, with checksums, atomic commit/recovery, snapshots, corruption handling, and crash/fault tests. |
+| 5 | **Consensus safety** | Complete the documented validator protocol, authenticated votes, leader/round rules, locking and commit rules, quorum handling, restart safety, and adversarial multi-node tests. |
+| 6 | **Validator networking and node operation** | Add authenticated peer discovery/transport, synchronization, rate limits, observability, configuration, and operational recovery. |
+| 7 | **Execution and public node interfaces** | Deliver deterministic transaction execution, resource limits, receipts, versioned RPC/API, and compatibility tests. |
+| 8 | **Private testnet and independent review** | Run multi-validator testnets, load/soak tests, partition and restart tests, threat modeling, external security review, and documented remediation. |
+| 9 | **Ecosystem services** | Integrate wallet, explorer, indexer, and developer tools through stable versioned interfaces. Keep them outside the consensus trust boundary. |
+| 10 | **AI Network** | Build off-chain AI compute/job services with explicit identity, permissions, metering, settlement, and failure isolation. AI services cannot propose privileged state changes or control validators. |
+| 11 | **Multi-chain interoperability** | Add separately reviewed adapters, proof verification, bridge risk controls, limits, monitoring, and emergency pause/recovery procedures. |
+| 12 | **Production readiness decision** | Require completed audits, reproducible builds, validator operations, key recovery, incident response, governance, economic/security analysis, and explicit release approval. Mainnet is not authorized by this roadmap alone. |
+
+Quantum-resistant migration is a cross-cutting requirement, not a late add-on. Design
+cryptographic agility and downgrade resistance in Milestones 1–2; implement staged wallet
+and validator migration only after formats, key ownership proofs, recovery, and
+interoperability tests are specified.
+
+### Rules for every change
+
+1. **One milestone at a time.** State the active milestone and its acceptance criteria in the issue or pull request.
+2. **Inspect before editing.** Read the current files, tests, workflow, and dependent interfaces. Do not replace whole subsystems based on assumptions.
+3. **Keep boundaries explicit.** Rust L1 consensus is canonical. Gateway, dashboard, EVM contracts, AI services, indexers, wallets, and bridges are separate components.
+4. **Protocol changes require an RFC.** Record motivation, exact format/rules, compatibility impact, security analysis, test vectors, migration plan, and approval before changing consensus-critical behavior.
+5. **Tests accompany implementation.** Add unit, integration, negative, determinism, and regression tests appropriate to the change. Run formatting, lint, and the full relevant test suite.
+6. **CI must pass.** Do not describe a change as complete or validated until the corresponding GitHub Actions checks pass.
+7. **No unsupported production claims.** A compiling build or passing unit tests does not establish BFT safety, production security, finality, TPS, or mainnet readiness.
+8. **Small, reviewable commits.** Avoid unrelated refactors, mass deletion, or mixing multiple milestones in one change. Preserve legacy components until their replacement and retirement plan are verified.
+9. **Document the actual state.** Update this README and the relevant technical document when scope, status, interfaces, or acceptance criteria change. Mark features as implemented only when code and tests demonstrate them.
+10. **No deployment shortcuts.** Do not deploy contracts, launch public validators, or move funds as part of ordinary development. Testnet and production releases require their own explicit gates.
+
+### Definition of done for a milestone
+
+A milestone is complete only when all of the following are true:
+
+- Its acceptance criteria are written and met.
+- Implementation and tests are committed to the intended branch.
+- Formatting, lint, tests, and required CI checks pass.
+- Security, compatibility, migration, and operational implications are documented.
+- The README/status documents accurately reflect what is implemented and what remains.
+- The next milestone's prerequisites are demonstrably satisfied.
+
+**Immediate next milestone: Order 1 — Protocol RFC and wire-format freeze.**
+Do not jump directly to AI Network, bridges, token launch, or mainnet operations before
+the L1 protocol foundations and their test gates are complete.
+
 ## Project structure
 
 | Path | Role | Status |
