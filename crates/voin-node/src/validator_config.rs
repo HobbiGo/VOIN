@@ -10,6 +10,7 @@ use std::{
 };
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 use voin_consensus::{Validator, ValidatorSet};
 
@@ -44,6 +45,8 @@ pub struct GenesisAllocation {
 pub struct ValidatorConfig {
     pub id: String,
     pub voting_power: u64,
+    /// Lowercase SHA-256 fingerprint of the validator leaf TLS certificate DER.
+    pub tls_cert_sha256: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -84,6 +87,14 @@ impl ValidatorRuntimeConfig {
         if total > self.max_supply {
             return Err(ValidatorConfigError::InvalidGenesis);
         }
+        let mut certificate_fingerprints = BTreeSet::new();
+        for validator in &self.validators {
+            let decoded = hex::decode(&validator.tls_cert_sha256)
+                .map_err(|_| ValidatorConfigError::InvalidCertificateFingerprint)?;
+            if decoded.len() != 32 || !certificate_fingerprints.insert(validator.tls_cert_sha256.to_ascii_lowercase()) {
+                return Err(ValidatorConfigError::InvalidCertificateFingerprint);
+            }
+        }
         let validators = ValidatorSet::new(self.validators.iter().map(|v| Validator {
             id: v.id.clone(), voting_power: v.voting_power,
         }).collect()).map_err(|_| ValidatorConfigError::InvalidValidatorSet)?;
@@ -105,6 +116,24 @@ impl ValidatorRuntimeConfig {
             return Err(ValidatorConfigError::InvalidDataDirectory);
         }
         Ok(())
+    }
+
+    /// Resolve a verified TLS leaf-certificate fingerprint to one active validator ID.
+    pub fn validator_id_for_tls_certificate(&self, certificate_der: &[u8]) -> Result<String, ValidatorConfigError> {
+        let fingerprint = hex::encode(Sha256::digest(certificate_der));
+        self.validators.iter()
+            .find(|validator| validator.tls_cert_sha256.eq_ignore_ascii_case(&fingerprint))
+            .map(|validator| validator.id.clone())
+            .ok_or(ValidatorConfigError::UnregisteredPeerCertificate)
+    }
+
+    pub fn local_certificate_fingerprint(&self) -> Result<String, ValidatorConfigError> {
+        let certificates = std::fs::File::open(&self.tls.certificate_chain).map_err(ValidatorConfigError::Io)?;
+        let mut reader = std::io::BufReader::new(certificates);
+        let leaf = rustls_pemfile::certs(&mut reader).next()
+            .ok_or(ValidatorConfigError::InvalidTlsFile)?
+            .map_err(|_| ValidatorConfigError::InvalidTlsFile)?;
+        Ok(hex::encode(Sha256::digest(leaf.as_ref())))
     }
 
     pub fn allocation_pairs(&self) -> Vec<(String, u64)> {
@@ -151,6 +180,10 @@ pub enum ValidatorConfigError {
     InvalidValidatorSet,
     #[error("local validator is not in the configured validator set")]
     LocalValidatorNotInSet,
+    #[error("validator TLS certificate fingerprint must be a unique 32-byte SHA-256 hex value")]
+    InvalidCertificateFingerprint,
+    #[error("peer TLS certificate is not pinned to an active validator")]
+    UnregisteredPeerCertificate,
     #[error("TLS certificate, private key, or trusted CA path is not a regular file")]
     InvalidTlsFile,
     #[error("private key file permissions must be owner-only (0600 or stricter)")]
