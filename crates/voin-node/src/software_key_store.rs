@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use k256::ecdsa::{signature::Signer as _, Signature as EcdsaSignature, SigningKey as EcdsaSigningKey, VerifyingKey as EcdsaVerifyingKey};
 use ml_dsa::{
-    signature::{KeyInit, SignatureEncoding, Signer as _, Verifier as _},
+    signature::{KeyExport, KeyInit, SignatureEncoding, Signer as _, Verifier as _},
     MlDsa65, Signature as MlDsaSignature, SigningKey as MlDsaSigningKey,
     VerifyingKey as MlDsaVerifyingKey,
 };
@@ -155,7 +155,7 @@ pub enum SoftwareKeyStoreError {
 mod tests {
     use super::*;
     use k256::ecdsa::SigningKey;
-    use ml_dsa::{Keypair, MlDsa65, SigningKey as MlDsaSigningKey};
+    use ml_dsa::{KeyExport, MlDsa65, SigningKey as MlDsaSigningKey};
 
     #[test]
     fn ecdsa_software_provider_signs_and_verifies_registered_key() {
