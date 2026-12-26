@@ -276,8 +276,8 @@ mod tests {
         let second = fixture();
         let resolver_a = DevCommitPayloadResolver::new();
         let resolver_b = DevCommitPayloadResolver::new();
-        let a = first.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver_a).unwrap();
-        let b = second.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver_b).unwrap();
+        let a = first.prepare(1, 0, "set-v1", "0000000000000000000000000000000000000000000000000000000000000000", "validator-1", &resolver_a).unwrap();
+        let b = second.prepare(1, 0, "set-v1", "0000000000000000000000000000000000000000000000000000000000000000", "validator-1", &resolver_b).unwrap();
         assert_eq!(a.block_hash, b.block_hash);
         assert_eq!(a.block_data, b.block_data);
         let payload = resolver_a.resolve(&a.block_hash).unwrap();
@@ -290,8 +290,8 @@ mod tests {
         let first = fixture();
         let second = fixture();
         let resolver = DevCommitPayloadResolver::new();
-        let a = first.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver).unwrap();
-        let b = second.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver).unwrap();
+        let a = first.prepare(1, 0, "set-v1", "0000000000000000000000000000000000000000000000000000000000000000", "validator-1", &resolver).unwrap();
+        let b = second.prepare(1, 0, "set-v1", "0000000000000000000000000000000000000000000000000000000000000000", "validator-1", &resolver).unwrap();
         assert_eq!(a.block_hash, b.block_hash);
         assert_eq!(a.block_data, b.block_data);
         assert!(resolver.contains(&a.block_hash));
@@ -301,10 +301,10 @@ mod tests {
     fn verifier_rejects_changed_block_bytes_and_resolver_rejects_unknown_hash() {
         let fixture = fixture();
         let resolver = DevCommitPayloadResolver::new();
-        let prepared = fixture.prepare(1, 0, "set-v1", "genesis-hash", "validator-1", &resolver).unwrap();
+        let prepared = fixture.prepare(1, 0, "set-v1", "0000000000000000000000000000000000000000000000000000000000000000", "validator-1", &resolver).unwrap();
         let proposal = BftProposal {
             chain_id: 71001, height: 1, round: 0, validator_set_hash: "set-v1".into(),
-            proposer_id: "validator-1".into(), parent_hash: "genesis-hash".into(),
+            proposer_id: "validator-1".into(), parent_hash: "0000000000000000000000000000000000000000000000000000000000000000".into(),
             block_hash: prepared.block_hash.clone(), block_data: prepared.block_data.clone(),
             valid_round_certificate: None, signature: vec![],
         };
