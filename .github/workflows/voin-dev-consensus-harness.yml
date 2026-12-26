@@ -10,6 +10,7 @@ on:
       - "crates/voin-core/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "scripts/devnet/**"
       - ".github/workflows/voin-dev-consensus-harness.yml"
   pull_request:
     branches:
@@ -37,3 +38,24 @@ jobs:
         run: cargo test -p voin-node --features dev-consensus-harness --no-fail-fast
       - name: Verify default production build excludes development feature
         run: cargo check -p voin-node --no-default-features
+      - name: Validate development harness scripts
+        run: bash -n scripts/devnet/generate-four-validator-configs.sh scripts/devnet/run-four-validator-consensus.sh
+      - name: Build development-only consensus validator
+        run: cargo build -p voin-node --features dev-consensus-harness --bin voin-dev-validator
+      - name: Generate disposable four-validator identities and configs
+        run: scripts/devnet/generate-four-validator-configs.sh "$RUNNER_TEMP/voin-four-validator-devnet"
+      - name: Run four independent validator processes and verify durable commit convergence
+        env:
+          VOIN_DEVNET_TIMEOUT_SECONDS: "180"
+        run: scripts/devnet/run-four-validator-consensus.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet"
+      - name: Retain process logs, commit evidence, and isolated stores
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voin-four-process-bft-evidence
+          path: |
+            ${{ runner.temp }}/voin-four-validator-devnet/*.log
+            ${{ runner.temp }}/voin-four-validator-devnet/commit-evidence.tsv
+            ${{ runner.temp }}/voin-four-validator-devnet/data/
+          if-no-files-found: warn
+          retention-days: 14
