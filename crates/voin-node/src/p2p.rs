@@ -3,7 +3,7 @@
 //! an OS-CSPRNG nonce, and a real TLS-exporter/Noise channel binding.
 //! Canonical signing bytes remain open under RFC 0001.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use voin_consensus::{
@@ -85,13 +85,14 @@ pub struct PeerHandshakeManager {
     chain_id: u64,
     local_validator_id: String,
     pending: BTreeMap<[u8; 32], PeerHandshakeChallenge>,
+    issued_nonces: BTreeSet<[u8; 32]>,
 }
 
 impl PeerHandshakeManager {
     pub fn new(chain_id: u64, local_validator_id: impl Into<String>) -> Result<Self, P2pError> {
         let local_validator_id = local_validator_id.into();
         if local_validator_id.trim().is_empty() { return Err(P2pError::InvalidPeerIdentity); }
-        Ok(Self { chain_id, local_validator_id, pending: BTreeMap::new() })
+        Ok(Self { chain_id, local_validator_id, pending: BTreeMap::new(), issued_nonces: BTreeSet::new() })
     }
 
     /// Nonce must come from an OS CSPRNG; channel_binding from TLS exporter or Noise.
@@ -105,12 +106,13 @@ impl PeerHandshakeManager {
             return Err(P2pError::InvalidChallenge);
         }
         if self.pending.len() >= MAX_PENDING_PEER_CHALLENGES { return Err(P2pError::ChallengeCapacity); }
-        if self.pending.contains_key(&nonce) { return Err(P2pError::ChallengeReplay); }
+        if self.issued_nonces.contains(&nonce) { return Err(P2pError::ChallengeReplay); }
         let challenge = PeerHandshakeChallenge {
             protocol_version: P2P_PROTOCOL_VERSION, chain_id: self.chain_id,
             challenger_id: self.local_validator_id.clone(), responder_id,
             nonce, channel_binding,
         };
+        self.issued_nonces.insert(nonce);
         self.pending.insert(nonce, challenge.clone());
         Ok(challenge)
     }
@@ -325,6 +327,8 @@ mod tests {
         assert_eq!(manager.accept_response(&r, &validators(), &Handshake).unwrap().peer_id(), "v2");
         assert!(matches!(manager.accept_response(&r, &validators(), &Handshake),
             Err(P2pError::UnknownOrReplayedChallenge)));
+        assert!(matches!(manager.issue_challenge("v2", [7; 32], [9; 32]),
+            Err(P2pError::ChallengeReplay)));
     }
 
     #[test]
