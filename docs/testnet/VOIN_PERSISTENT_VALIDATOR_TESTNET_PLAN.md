@@ -19,8 +19,8 @@ The repository currently contains:
 - Development multi-node recovery and network-schedule tests.
 
 The following are still blockers to a real persistent testnet:
-- No production-ready validator executable or supervised process lifecycle.
-- No reviewed socket transport implementing TLS 1.3 or Noise with real exporter/channel binding.
+- No consensus-serving validator executable or supervised process lifecycle; the current `voin-validator` binary is preflight-only.
+- Mutual-TLS socket transport primitives exist, but the transport is not yet integrated with validator identity handshake, consensus frame processing, or a supervised validator lifecycle; independent transport review remains required.
 - No production handshake, proposal, vote, QC, and round-change signing/verification implementation using frozen canonical bytes.
 - RFC 0001 D1-D9 and RFC 0002 are drafts; canonical signing/wire encodings and complete BFT protocol decisions are not frozen.
 - P2P replay sequence state, peer membership lifecycle, reconnect/backoff, rate limiting, bounded queues, sync protocol, and DoS controls are not integrated into a persistent network service.
@@ -57,6 +57,13 @@ Use persistent Linux hosts or a container/orchestrator environment that supports
 A process restart must never erase or regenerate validator identity, safety state, evidence, or replay protection.
 
 ## 5. Required configuration contract
+
+A first Rust host preflight executable is now provided as `voin-validator --check-config <validator.toml>`. It parses strict TOML, validates version/chain/validator-set/genesis/TLS paths, checks Unix private-key permissions, creates the configured data directory, and opens the safety, evidence, and ledger stores. It fails closed if ledger height and safety height disagree. This is a configuration/storage preflight only: it does not start consensus or accept validator traffic.
+
+A mutual-TLS transport library is also present in `voin-node::transport`. It provides client-certificate-verified TLS 1.3-capable rustls transport, bounded length-prefixed frames, and a TLS exporter channel binding. It is not yet wired into the P2P application handshake; the VOIN validator identity must still be mapped to the TLS certificate and authenticated by the signed application transcript.
+
+Example configuration: `deploy/devnet/validator-1.example.toml`.
+
 
 The future validator executable must validate a versioned configuration at startup. The configuration contract must include:
 - chain ID and protocol version;
