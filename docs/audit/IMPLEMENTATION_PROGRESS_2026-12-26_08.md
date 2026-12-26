@@ -23,7 +23,10 @@ Continue Rust L1 consensus from the weighted proposer and proposal-verification 
 
 ## CI evidence
 - Intermediate engine commit `c167b1f38e8cae2cdf9a501a89884975e52225bb`: VOIN Rust L1 and Solidity CI passed. VOIN Automated Tests was still running when checked.
-- Subsequent correctness refinements were made for precommit finality, strict higher-round unlock, and preventing direct bypass of proposal-aware prevote. CI for the latest code commit `504bd31eadb496aa133db10d7ff401a1d95cc838` was queued/in progress at report creation; no pass claim is made for that exact commit yet.
+- Subsequent correctness refinements were made for precommit finality, strict higher-round unlock, and preventing direct bypass of proposal-aware prevote. CI for code commit `504bd31eadb496aa133db10d7ff401a1d95cc838` completed successfully:
+  - VOIN Rust L1 — success (run 51927306720; formatting, Clippy with warnings denied, and workspace tests passed).
+  - VOIN Solidity CI — success (run 51927306797).
+  - VOIN Automated Tests — still running at the time of final check (run 51927306767; Python tests step was in progress).
 
 ## Next work
 1. Integrate BftRoundEngine with PersistentSafetyStore using persist-before-sign and verified transition ordering.
