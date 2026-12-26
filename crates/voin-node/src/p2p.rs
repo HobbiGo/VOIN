@@ -158,7 +158,19 @@ impl AuthenticatedPeerSession {
         if peer_id.trim().is_empty() {
             return Err(P2pError::InvalidPeerIdentity);
         }
-        Ok(Self { chain_id, peer_id, last_sequence: 0 })
+        Self::from_authenticated_transport_with_sequence(chain_id, peer_id, 0)
+    }
+
+    pub fn from_authenticated_transport_with_sequence(
+        chain_id: u64,
+        peer_id: impl Into<String>,
+        last_sequence: u64,
+    ) -> Result<Self, P2pError> {
+        let peer_id = peer_id.into();
+        if peer_id.trim().is_empty() {
+            return Err(P2pError::InvalidPeerIdentity);
+        }
+        Ok(Self { chain_id, peer_id, last_sequence })
     }
 
     pub fn peer_id(&self) -> &str { &self.peer_id }
