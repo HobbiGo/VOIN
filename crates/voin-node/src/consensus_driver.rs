@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use thiserror::Error;
 use voin_consensus::{
     BftVote, BftVoteAccumulator, BftVoteDecision, ConsensusError, ProposalBlockVerifier,
-    QuorumCertificate, ValidatorSet, VotePhase,
+    QuorumCertificate, RoundChange, RoundChangeCertificate, ValidatorSet, VotePhase,
 };
 use voin_core::{Block, signature::{AccountSignaturePolicy, SignedTransaction}};
 use crate::{
@@ -48,6 +48,7 @@ where
     prevote_accumulator: BftVoteAccumulator,
     precommit_accumulator: BftVoteAccumulator,
     committed: bool,
+    round_changes: BTreeMap<String, RoundChange>,
 }
 
 impl<K, B, C> PersistentConsensusDriver<K, B, C>
@@ -83,6 +84,7 @@ where
         Ok(Self {
             runtime, crypto, block_verifier, commit_resolver, validators, parent_hash,
             prevote_accumulator, precommit_accumulator, committed: false,
+            round_changes: BTreeMap::new(),
         })
     }
 
@@ -176,6 +178,86 @@ where
         }
     }
 
+
+    pub fn handle_round_change(
+        &mut self,
+        message: RoundChange,
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        self.ensure_active()?;
+        let engine = self.runtime.engine();
+        if message.chain_id != engine.chain_id()
+            || message.height != engine.height()
+            || message.target_round <= engine.round()
+            || message.validator_set_hash != engine.validator_set_hash()
+            || self.validators.voting_power(&message.validator_id).is_none()
+            || !self.crypto.verify(&message)
+        {
+            return Err(ConsensusDriverError::InvalidRoundChange);
+        }
+        if self.round_changes.contains_key(&message.validator_id) {
+            return Err(ConsensusDriverError::DuplicateRoundChange);
+        }
+        self.round_changes.insert(message.validator_id.clone(), message);
+        let mut power = 0u128;
+        for id in self.round_changes.keys() {
+            power = power.checked_add(self.validators.voting_power(id).unwrap_or(0) as u128)
+                .ok_or(ConsensusDriverError::VotingPowerOverflow)?;
+        }
+        if !self.validators.has_quorum(power) {
+            return Ok(Vec::new());
+        }
+        let first = self.round_changes.values().next().ok_or(ConsensusDriverError::InvalidRoundChange)?;
+        let certificate = RoundChangeCertificate {
+            chain_id: first.chain_id,
+            height: first.height,
+            target_round: first.target_round,
+            validator_set_hash: first.validator_set_hash.clone(),
+            messages: self.round_changes.values().cloned().collect(),
+        };
+        self.runtime.advance_round(&certificate, &self.crypto, &self.crypto)?;
+        self.round_changes.clear();
+        self.reset_vote_accumulators()?;
+        Ok(vec![ConsensusWireMessage::RoundChangeCertificate(certificate)])
+    }
+
+    pub fn handle_round_change_certificate(
+        &mut self,
+        certificate: RoundChangeCertificate,
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        self.ensure_active()?;
+        self.runtime.advance_round(&certificate, &self.crypto, &self.crypto)?;
+        self.round_changes.clear();
+        self.reset_vote_accumulators()?;
+        Ok(vec![ConsensusWireMessage::RoundChangeCertificate(certificate)])
+    }
+
+    pub fn handle_message(
+        &mut self,
+        message: ConsensusWireMessage,
+    ) -> Result<Vec<ConsensusWireMessage>, ConsensusDriverError> {
+        match message {
+            ConsensusWireMessage::Proposal(proposal) => self.handle_proposal(&proposal),
+            ConsensusWireMessage::Vote(vote) => self.handle_vote(vote),
+            ConsensusWireMessage::QuorumCertificate(qc) => self.handle_qc(qc),
+            ConsensusWireMessage::RoundChange(change) => self.handle_round_change(change),
+            ConsensusWireMessage::RoundChangeCertificate(certificate) =>
+                self.handle_round_change_certificate(certificate),
+        }
+    }
+
+    fn reset_vote_accumulators(&mut self) -> Result<(), ConsensusDriverError> {
+        let engine = self.runtime.engine();
+        self.prevote_accumulator = BftVoteAccumulator::new(
+            engine.chain_id(), engine.height(), engine.round(), VotePhase::Prevote,
+            engine.validator_set_hash(), self.validators.clone(),
+        )?;
+        self.precommit_accumulator = BftVoteAccumulator::new(
+            engine.chain_id(), engine.height(), engine.round(), VotePhase::Precommit,
+            engine.validator_set_hash(), self.validators.clone(),
+        )?;
+        Ok(())
+    }
+
     fn sign_local_vote(
         &mut self,
         phase: VotePhase,
@@ -231,4 +313,10 @@ pub enum ConsensusDriverError {
     CommitPayload(String),
     #[error("this validator has already committed the current height")]
     HeightCommitted,
+    #[error("round-change message failed context or signature validation")]
+    InvalidRoundChange,
+    #[error("validator sent more than one round-change message for the same target round")]
+    DuplicateRoundChange,
+    #[error("round-change quorum power overflow")]
+    VotingPowerOverflow,
 }
