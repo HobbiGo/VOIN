@@ -11,6 +11,7 @@ use std::{
 use thiserror::Error;
 
 pub mod block_store;
+pub mod consensus_safety;
 pub mod ledger;
 pub mod rpc;
 pub mod snapshot_store;
