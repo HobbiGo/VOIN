@@ -30,6 +30,9 @@ pub mod validator_keys;
 pub mod software_key_store;
 pub mod external_signer;
 
+#[cfg(feature = "dev-consensus-harness")]
+pub mod dev_consensus_harness;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {
     pub height: u64,
