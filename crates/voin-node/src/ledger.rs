@@ -223,7 +223,7 @@ mod tests {
         let genesis_hash = "0000000000000000000000000000000000000000000000000000000000000000";
         {
             let ledger = NodeLedger::open(&path, execution(), allocations(), genesis_hash, 1).unwrap();
-            let mut foreign = StateMachine::from_genesis(execution(), vec![("alice".into(), 90), ("bob".into(), 20)]).unwrap();
+            let foreign = StateMachine::from_genesis(execution(), vec![("alice".into(), 90), ("bob".into(), 20)]).unwrap();
             let snapshot = foreign.to_snapshot();
             DiskSnapshotStore::new(snapshot_path(&path)).save(0, genesis_hash, snapshot).unwrap();
             assert_ne!(ledger.state().state_root(), foreign.state_root());
