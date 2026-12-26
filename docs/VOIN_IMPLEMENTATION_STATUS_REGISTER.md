@@ -12,7 +12,7 @@ Status meanings: NOT STARTED, DESIGN, IN PROGRESS, IMPLEMENTED, INTEGRATED, REVI
 | ID | Module | Initial status | Evidence / next acceptance work |
 |---|---|---|---|
 | L1-01 | Protocol identity | DESIGN | RFC 0001 Draft 0.1; resolve D1-D9 and freeze versioning |
-| L1-02 | Transaction model | IN PROGRESS | Current string/u64/map model; typed action schema and strict parser required |
+| L1-02 | Transaction model | IN PROGRESS | Strict network transaction and signed-envelope decoders added with required-field, unknown-field, size and signature-count checks; typed action schema and frozen wire model remain open |
 | L1-03 | Block model | IN PROGRESS | Header and block encoding prototype; final schema and vectors open |
 | L1-04 | Hash and commitments | IN PROGRESS | SHA-256 domains and transaction Merkle prototype; state commitment design open |
 | L1-05 | Deterministic execution | IN PROGRESS | Basic state machine; typed actions, complete errors and invariants needed |
@@ -75,7 +75,7 @@ Status meanings: NOT STARTED, DESIGN, IN PROGRESS, IMPLEMENTED, INTEGRATED, REVI
 | EC-03 | Key custody/recovery | DESIGN | Key lifecycle architecture; production custody/recovery not evidenced |
 | EC-04 | CLI | NOT STARTED | Rust L1 CLI not evidenced |
 | EC-05 | SDK | NOT STARTED | Stable Rust L1 SDK not evidenced |
-| EC-06 | RPC | DESIGN | Python gateway is separate; Rust L1 RPC not evidenced |
+| EC-06 | RPC | IN PROGRESS | Transport-neutral Rust L1 admission boundary decodes strict signed requests and verifies caller-supplied account policy; HTTP/gRPC transport, mempool, authenticated consensus policy source and end-to-end integration remain open |
 | EC-07 | Indexer | NOT STARTED | Rebuildable Rust L1 indexer not evidenced |
 | EC-08 | Explorer | DESIGN | Existing browser explorer is legacy/supporting UI; canonical L1 integration not verified |
 | EC-09 | Developer portal | DESIGN | Documentation exists; complete developer portal not evidenced |
