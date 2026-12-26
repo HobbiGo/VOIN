@@ -201,6 +201,23 @@ impl PersistentBftRuntime {
         Ok(action)
     }
 
+    /// Persist a verified nil-precommit QC and move the engine to its
+    /// round-change waiting step. A nil QC never advances block height.
+    pub fn record_nil_precommit_qc<V: BftVoteVerifier>(
+        &mut self,
+        qc: QuorumCertificate,
+        verifier: &V,
+    ) -> Result<BftRoundAction, PersistentBftError> {
+        if qc.phase != VotePhase::Precommit || !qc.block_hash.is_empty() {
+            return Err(PersistentBftError::ExpectedNilPrecommitQc);
+        }
+        let mut candidate = self.engine.clone();
+        let action = candidate.record_precommit_qc(qc.clone(), verifier)?;
+        self.evidence.record_verified_nil_precommit_qc(qc)?;
+        self.engine = candidate;
+        Ok(action)
+    }
+
     /// Verify a precommit QC, archive it, append the authenticated block and
     /// state to NodeLedger, then advance the persistent safety height. If the
     /// process dies after ledger append, recover_commit_gap completes the
@@ -301,6 +318,8 @@ pub enum PersistentBftError {
     UnrecoverableHeightGap,
     #[error("vote requested in an incompatible BFT engine step")]
     WrongEngineStep,
+    #[error("expected a nil precommit quorum certificate")]
+    ExpectedNilPrecommitQc,
     #[error("signer returned an empty signature")]
     EmptySignature,
     #[error("signer failed: {0}")]
