@@ -47,7 +47,7 @@ pub enum PeerHealth {
     Unhealthy,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct PeerHealthTracker {
     last_authenticated: Option<Instant>,
     last_failure: Option<Instant>,
