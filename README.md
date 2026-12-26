@@ -180,6 +180,7 @@ node-local storage.
 - [Repository Audit Baseline](docs/audit/REPOSITORY_AUDIT_BASELINE_2026-12-26.md) — evidence-backed findings, risks, documentation drift, and audit completion criteria.
 - [File Classification Register](docs/audit/FILE_CLASSIFICATION_REGISTER.md) — working classification of canonical, supporting, EVM, compatibility, legacy, and CI files.
 - [Repository Remediation Backlog](docs/audit/REMEDIATION_BACKLOG.md) — prioritized audit, documentation, L1, CI, and retirement tasks.
+- [Audit Progress Addendum — 2026-12-26](docs/audit/AUDIT_PROGRESS_ADDENDUM_2026-12-26.md) — runtime entrypoint evidence, branch rechecks, CI status, and remaining audit blockers.
 - [Rust L1 foundation](docs/RUST_L1_FOUNDATION.md)
 - [Consensus and validator testnet milestone](docs/CONSENSUS_VALIDATOR_TESTNET.md)
 - [Security release gates](docs/SECURITY_RELEASE_GATES.md)
