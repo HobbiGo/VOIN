@@ -331,6 +331,7 @@ where
         config.chain_id, peer_id.to_owned(), replay.last_inbound(peer_id),
     )?;
     let (mut reader, mut writer) = tokio::io::split(stream);
+    let mut last_reported_commit_height = 0u64;
     loop {
         tokio::select! {
             incoming = read_bounded_frame(&mut reader) => {
@@ -343,9 +344,24 @@ where
                         InboundDisposition::Accepted => unreachable!("sequence cannot be both current and next"),
                     }
                 }
-                let outgoing = driver.lock().await.receive_authenticated_frame(&mut session, &bytes)?;
+                let (outgoing, committed) = {
+                    let mut guard = driver.lock().await;
+                    let outgoing = guard.receive_authenticated_frame(&mut session, &bytes)?;
+                    let ledger = guard.runtime().ledger();
+                    let status = (ledger.height() > last_reported_commit_height).then(|| (
+                        ledger.height(),
+                        ledger.last_hash().to_owned(),
+                        ledger.state().state_root(),
+                    ));
+                    (outgoing, status)
+                };
                 replay.record_inbound(peer_id, frame.sequence, &bytes)?;
                 health.record_inbound();
+                if let Some((height, block_hash, state_root)) = committed {
+                    last_reported_commit_height = height;
+                    println!("consensus_commit validator_id={} height={} block_hash={} state_root={}",
+                        config.validator_id, height, block_hash, state_root);
+                }
                 for message in outgoing { let _ = broadcast_tx.send(message); }
             }
             event = broadcast_rx.recv() => {
