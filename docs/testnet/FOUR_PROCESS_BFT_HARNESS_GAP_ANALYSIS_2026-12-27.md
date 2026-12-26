@@ -57,19 +57,28 @@ Implement deterministic, reproducible schedules:
 - Restart: preserve locks, signed intents, evidence, ledger, and peer replay counters.
 - Convergence: compare height, block hash, state root, and validator-set hash across all honest processes.
 
-## 6. Round-change correctness issue to resolve before the harness can pass
+## 6. Updated implementation review (2026-12-27)
 
-The current driver stores received round changes in one map keyed only by validator ID. Its quorum calculation can combine messages with different `target_round` values, then construct a certificate using the first map value's target round. This is unsafe: quorum accumulation must be isolated by the complete context `(chain_id, height, target_round, validator_set_hash)`, and duplicate/equivocation handling must be scoped to that context. Add tests proving that votes for different target rounds can never be combined into one certificate.
+The earlier round-change concern above is resolved in the current branch implementation. The driver stores round changes under `(target_round, validator_id)`, validates chain ID, height, target round, validator-set hash, membership, and signature before accumulation, and filters quorum candidates by the exact target round. A regression test, `round_change_messages_from_different_targets_never_share_an_accumulator`, verifies that different target rounds cannot be combined. The prior statement that the map was keyed only by validator ID is stale and must not be used as a current blocker.
+
+The current development child executable composes a local key provider, persistent safety/evidence/ledger stores, BFT engine/runtime, proposal verifier, commit resolver, consensus driver, and `run_with_consensus_starting`. The consensus daemon emits a `consensus_commit` log record after its ledger height advances, including validator ID, height, block hash, and state root. The parent shell script waits for all four per-validator records and compares the hashes and roots.
+
+The following acceptance gaps remain:
+- The four-process parent script has not yet been executed in a controlled environment for this commit; no real-process commit evidence is currently attached to the branch.
+- Startup uses a fixed five-second proposal delay, not an explicit all-peer readiness barrier. A slow process or delayed TLS mesh can make the test flaky or start the proposal before all validators are ready.
+- The current parent script covers only the nominal happy-path commit. It does not implement the Byzantine equivocation, partition/heal, delayed/reordered/duplicate frame, crash/restart, replay, and restart convergence matrix.
+- The process evidence is currently parsed from logs. A structured evidence artifact with PID, validator ID, committed height, block hash, and state root should be emitted and retained by CI.
+- The test binary uses deterministic, source-defined development keys and a fixed empty-block fixture. This is strictly test-only and is not evidence of production key custody, transaction execution, or cryptographic readiness.
 
 ## 7. Required implementation order
 
-1. Fix round-change accumulation context and add adversarial unit tests.
-2. Add a development-only process bootstrap that constructs the complete driver composition without weakening production configuration.
-3. Add process status/control reporting with strict read-only semantics.
-4. Replace/extend the current four-process script so it launches the consensus-enabled binary, waits for explicit commit status, and compares state roots.
-5. Add Byzantine, partition, delay/reorder, crash/restart, replay, and convergence schedules.
-6. Run fresh CI and publish test artifacts/log summaries.
-7. Keep PR #21 draft and do not authorize testnet until the process harness and independent protocol/crypto reviews pass.
+1. Add an explicit peer-readiness barrier and fail closed unless every process has authenticated all three peers before proposal scheduling.
+2. Emit a structured, machine-verifiable commit evidence artifact for each process; include PID, validator ID, height, block hash, and state root.
+3. Execute the nominal four-process run and retain all four independent process logs, data directories, and evidence records.
+4. Add deterministic Byzantine, partition/heal, delay/reorder/duplicate, crash/restart, replay, and convergence schedules.
+5. Run the complete fault matrix, verify durable recovery, and publish test artifacts/log summaries.
+6. Re-run CI and verify that the development feature and keys remain excluded from default/production builds.
+7. Keep PR #21 draft and do not merge or authorize testnet until real-process evidence, the fault matrix, and independent protocol/crypto reviews pass.
 
 ## 8. Non-claims
 
