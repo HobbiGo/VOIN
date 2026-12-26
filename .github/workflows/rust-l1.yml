@@ -8,6 +8,9 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - "crates/**"
+      - "tests/**"
+      - "docs/**"
+      - "README.md"
       - ".github/workflows/rust-l1.yml"
   pull_request:
     paths:
