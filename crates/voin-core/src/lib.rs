@@ -10,7 +10,7 @@ use thiserror::Error;
 pub mod canonical;
 pub mod state;
 pub mod signature;
-pub use state::{AccountState, ExecutionConfig, ExecutionReceipt, StateError, StateMachine, StateTransition};
+pub use state::{AccountState, ExecutionConfig, ExecutionReceipt, StateError, StateMachine, StateSnapshot, StateTransition, STATE_SNAPSHOT_VERSION};
 
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const HASH_ALGORITHM: &str = "SHA-256";
