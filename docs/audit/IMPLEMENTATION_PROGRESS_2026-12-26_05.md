@@ -24,7 +24,7 @@ Storage uses an exclusive sidecar process lock, unique temporary sibling file, f
 
 The store also:
 - rejects non-nil precommit unless a matching lock is persisted;
-- retains the lock across round changes;
+- retains the lock across round changes and permits replacing a conflicting lock only through the explicit higher-round verified-certificate API;
 - requires a caller-verified round-change certificate before advancing the round;
 - requires a caller-verified commit certificate before advancing height or changing validator-set hash;
 - rejects opening a stored record with a different chain, validator, or active validator-set hash.
@@ -59,7 +59,7 @@ This is a durable anti-equivocation storage primitive, not a complete BFT engine
 Outstanding consensus work:
 - formal protocol specification for proposer selection, proposal validity, prevote/precommit rules, locks, unlock proofs, round-change certificates and commit certificates;
 - cryptographic verification of votes and certificates, bound to chain/height/round/phase/validator-set hash;
-- correct unlock/relock rules using verified higher-round proof, rather than the current conservative rule that never unlocks a conflicting block within a height;
+- full Tendermint-style valid-round/proposal unlock rules and verification of higher-round prevote certificates before calling the relock API;
 - validator-set transition verification and persistent anti-equivocation state integration;
 - adversarial multi-process, network-partition, crash-at-every-write-boundary, restart and safety/liveness tests;
 - independent consensus safety review.
