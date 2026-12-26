@@ -267,11 +267,7 @@ where
             return Err(ConsensusDriverError::DuplicateRoundChange);
         }
         self.round_changes.insert(key, message);
-        let round_messages: Vec<RoundChange> = self.round_changes
-            .iter()
-            .filter(|((round, _), _)| *round == target_round)
-            .map(|(_, message)| message.clone())
-            .collect();
+        let round_messages = round_changes_for_target(&self.round_changes, target_round);
         let mut power = 0u128;
         for change in &round_messages {
             power = power.checked_add(
@@ -395,6 +391,52 @@ where
 
     fn ensure_active(&self) -> Result<(), ConsensusDriverError> {
         if self.committed { Err(ConsensusDriverError::HeightCommitted) } else { Ok(()) }
+    }
+}
+
+fn round_changes_for_target(
+    changes: &BTreeMap<(u32, String), RoundChange>,
+    target_round: u32,
+) -> Vec<RoundChange> {
+    changes.iter()
+        .filter(|((round, _), _)| *round == target_round)
+        .map(|(_, message)| message.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod round_change_target_tests {
+    use super::*;
+
+    fn change(target_round: u32, validator_id: &str) -> RoundChange {
+        RoundChange {
+            chain_id: 71001,
+            height: 9,
+            target_round,
+            validator_set_hash: "set-hash".into(),
+            validator_id: validator_id.into(),
+            highest_prevote_qc: None,
+            signature: vec![1],
+        }
+    }
+
+    #[test]
+    fn round_change_messages_from_different_targets_never_share_an_accumulator() {
+        let changes = BTreeMap::from([
+            ((2, "v1".to_owned()), change(2, "v1")),
+            ((2, "v2".to_owned()), change(2, "v2")),
+            ((3, "v3".to_owned()), change(3, "v3")),
+            ((3, "v4".to_owned()), change(3, "v4")),
+        ]);
+
+        let round_two = round_changes_for_target(&changes, 2);
+        let round_three = round_changes_for_target(&changes, 3);
+
+        assert_eq!(round_two.len(), 2);
+        assert!(round_two.iter().all(|message| message.target_round == 2));
+        assert_eq!(round_three.len(), 2);
+        assert!(round_three.iter().all(|message| message.target_round == 3));
+        assert!(round_changes_for_target(&changes, 4).is_empty());
     }
 }
 
