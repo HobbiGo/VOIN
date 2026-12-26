@@ -3,6 +3,7 @@
 //! Callers must provide audited signature verification before votes are accepted.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
@@ -120,6 +121,44 @@ impl ConsensusRound {
 }
 
 
+/// Provisional deterministic weighted proposer candidate for RFC 0002 review.
+/// Selection uses committed context supplied by the caller; this is not frozen.
+pub fn select_weighted_proposer(
+    validators: &ValidatorSet, chain_id: u64, height: u64, round: u32,
+    validator_set_hash: &str, parent_hash: &str,
+) -> Result<String, ConsensusError> {
+    if height == 0 { return Err(ConsensusError::InvalidHeight); }
+    if validator_set_hash.trim().is_empty() || parent_hash.trim().is_empty() {
+        return Err(ConsensusError::MissingProposerSeed);
+    }
+    let total = validators.total_power;
+    let rejection_threshold = total.wrapping_neg() % total;
+    for counter in 0u64.. {
+        let mut hasher = Sha256::new();
+        hasher.update(b"VOIN:BFT:PROPOSER-CANDIDATE:v1\0");
+        hasher.update(chain_id.to_be_bytes());
+        hasher.update(height.to_be_bytes());
+        hasher.update(round.to_be_bytes());
+        hasher.update((validator_set_hash.len() as u32).to_be_bytes());
+        hasher.update(validator_set_hash.as_bytes());
+        hasher.update((parent_hash.len() as u32).to_be_bytes());
+        hasher.update(parent_hash.as_bytes());
+        hasher.update(counter.to_be_bytes());
+        let digest = hasher.finalize();
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        let sample = u128::from_be_bytes(bytes);
+        if sample < rejection_threshold { continue; }
+        let mut slot = sample % total;
+        for (id, power) in &validators.validators {
+            let weight = *power as u128;
+            if slot < weight { return Ok(id.clone()); }
+            slot -= weight;
+        }
+        return Err(ConsensusError::ProposerSelectionInvariant);
+    }
+    unreachable!("u64 counter space exhausted")
+}
 /// Versioned-design-stage vote envelope that binds the active validator-set hash.
 /// Canonical signing bytes remain subject to the protocol RFC freeze.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -304,6 +343,8 @@ pub enum ConsensusError {
     #[error("BFT vote is for a different round or phase")] WrongRoundOrPhase,
     #[error("BFT vote uses a different validator-set hash")] WrongValidatorSet,
     #[error("validator-set hash is empty")] EmptyValidatorSetHash,
+    #[error("proposer selection seed is incomplete")] MissingProposerSeed,
+    #[error("weighted proposer selection invariant failed")] ProposerSelectionInvariant,
     #[error("quorum certificate contains inconsistent vote fields")] InvalidCertificate,
     #[error("quorum certificate does not contain enough voting power")] InsufficientQuorum,
     #[error("vote is from an unknown validator")] UnknownValidator,
@@ -322,6 +363,20 @@ mod tests {
     }
     fn validators() -> ValidatorSet {
         ValidatorSet::new((1..=4).map(|n| Validator { id: format!("v{n}"), voting_power: 1 }).collect()).unwrap()
+    }
+    #[test]
+    fn proposer_selection_is_deterministic_for_committed_context() {
+        let set = validators();
+        let first = select_weighted_proposer(&set, 71, 9, 2, "set-hash", "parent-hash").unwrap();
+        let second = select_weighted_proposer(&set, 71, 9, 2, "set-hash", "parent-hash").unwrap();
+        assert_eq!(first, second);
+        assert!(set.voting_power(&first).is_some());
+    }
+
+    #[test]
+    fn proposer_selection_rejects_incomplete_seed() {
+        assert_eq!(select_weighted_proposer(&validators(), 71, 1, 0, "", "parent"),
+            Err(ConsensusError::MissingProposerSeed));
     }
     #[test]
     fn quorum_threshold_is_overflow_safe_at_u128_boundary() {
