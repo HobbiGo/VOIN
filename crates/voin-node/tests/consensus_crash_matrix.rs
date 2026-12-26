@@ -92,6 +92,8 @@ fn recovery_is_safe_before_block_append_idempotent_after_commit_and_durable_afte
     assert_eq!(ledger.height(), 1);
     assert_eq!(ledger.last_hash(), block_hash);
     let committed_root = ledger.state().state_root();
+    // Snapshot checkpoint is an additional durable boundary after the commit.
+    ledger.checkpoint().unwrap();
 
     // Crash point C: safety transition already persisted. Recovery is idempotent.
     assert_eq!(
