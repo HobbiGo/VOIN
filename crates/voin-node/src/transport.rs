@@ -51,7 +51,7 @@ impl MutualTlsServer {
         let certificates = load_certificates(certificate_chain)?;
         let key = load_private_key(private_key)?;
         let roots = load_roots(client_ca)?;
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
             Arc::new(roots), provider.clone(),
         )
@@ -88,7 +88,7 @@ pub async fn connect_mutual_tls(
     let certificates = load_certificates(certificate_chain)?;
     let key = load_private_key(private_key)?;
     let roots = load_roots(server_ca)?;
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
         .map_err(TlsTransportError::Tls)?
@@ -175,7 +175,7 @@ fn load_certificates(path: impl AsRef<Path>) -> Result<Vec<CertificateDer<'stati
 fn load_private_key(path: impl AsRef<Path>) -> Result<PrivateKeyDer<'static>, TlsTransportError> {
     let file = File::open(path).map_err(TlsTransportError::Io)?;
     rustls_pemfile::private_key(&mut BufReader::new(file))
-        .map_err(TlsTransportError::Pem)?
+        .map_err(|error| TlsTransportError::Pem(error.to_string()))?
         .ok_or(TlsTransportError::MissingPrivateKey)
 }
 
