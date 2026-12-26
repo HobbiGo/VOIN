@@ -103,8 +103,10 @@ impl PersistentRoundChangeIntentStore {
                 return Err(RoundChangeIntentError::Regression);
             }
         }
-        let sequence = self.payload.as_ref().map_or(1, |value| value.sequence.checked_add(1)
-            .ok_or(RoundChangeIntentError::SequenceOverflow)).into_result()?;
+        let sequence = match self.payload.as_ref() {
+            Some(value) => value.sequence.checked_add(1).ok_or(RoundChangeIntentError::SequenceOverflow)?,
+            None => 1,
+        };
         let payload = IntentPayload {
             version: RECORD_VERSION, chain_id, validator_id: validator_id.to_owned(),
             height, target_round, signing_digest: digest, sequence,
@@ -272,6 +274,3 @@ mod tests {
     }
 }
 
-// Small local adapter to keep the sequence increment checked and explicit.
-trait IntoResult<T, E> { fn into_result(self) -> Result<T, E>; }
-impl<T, E> IntoResult<T, E> for Result<T, E> { fn into_result(self) -> Result<T, E> { self } }
