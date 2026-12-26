@@ -290,3 +290,133 @@ pub enum PersistentBftError {
     #[error("node ledger failed: {0}")]
     Ledger(#[from] NodeLedgerError),
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{collections::BTreeMap, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+    use voin_consensus::{BftVote, Validator, VotePhase};
+    use voin_core::{BlockHeader, ChainConfig, ExecutionConfig, StateMachine, Transaction, PROTOCOL_VERSION};
+
+    struct TestVerifier;
+    impl BftVoteVerifier for TestVerifier {
+        fn verify(&self, vote: &BftVote) -> bool { vote.signature == b"valid" }
+    }
+    struct TestRoundChangeVerifier;
+    impl RoundChangeVerifier for TestRoundChangeVerifier {
+        fn verify(&self, _message: &voin_consensus::RoundChange) -> bool { true }
+    }
+
+    fn unique_path(label: &str) -> PathBuf {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("voin-runtime-{label}-{}-{nonce}", std::process::id()))
+    }
+    fn validators() -> ValidatorSet {
+        ValidatorSet::new((1..=4).map(|n| Validator { id: format!("v{n}"), voting_power: 1 }).collect()).unwrap()
+    }
+    fn commit_qc(height: u64, block_hash: &str) -> QuorumCertificate {
+        QuorumCertificate {
+            chain_id: 71, height, round: 0, phase: VotePhase::Precommit,
+            validator_set_hash: "set-A".into(), block_hash: block_hash.into(),
+            votes: (1..=3).map(|n| BftVote {
+                chain_id: 71, height, round: 0, phase: VotePhase::Precommit,
+                validator_set_hash: "set-A".into(), validator_id: format!("v{n}"),
+                block_hash: block_hash.into(), signature: b"valid".to_vec(),
+            }).collect(),
+        }
+    }
+    fn remove_store_files(path: &PathBuf, suffix: &str) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(path.with_extension(suffix));
+    }
+
+    #[test]
+    fn restart_restores_lock_only_from_reverified_persisted_qc() {
+        let safety_path = unique_path("safety");
+        let evidence_path = unique_path("evidence");
+        let ledger_path = unique_path("ledger.jsonl");
+        let mut safety = PersistentSafetyStore::open(&safety_path, 71, "v1", "set-A").unwrap();
+        let mut evidence = ConsensusEvidenceStore::open(&evidence_path, 71).unwrap();
+        let qc = QuorumCertificate {
+            chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+            validator_set_hash: "set-A".into(), block_hash: "block-A".into(),
+            votes: (1..=3).map(|n| BftVote {
+                chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+                validator_set_hash: "set-A".into(), validator_id: format!("v{n}"),
+                block_hash: "block-A".into(), signature: b"valid".to_vec(),
+            }).collect(),
+        };
+        let digest = evidence.record_verified_prevote_qc(qc).unwrap();
+        safety.record_verified_lock(1, 0, "block-A", &digest).unwrap();
+        drop(safety);
+        drop(evidence);
+
+        let safety = PersistentSafetyStore::open(&safety_path, 71, "v1", "set-A").unwrap();
+        let evidence = ConsensusEvidenceStore::open(&evidence_path, 71).unwrap();
+        let ledger = NodeLedger::open(
+            &ledger_path, ExecutionConfig::new(ChainConfig::new(71), 2, 1_000),
+            vec![("alice".into(), 100), ("bob".into(), 10)],
+            "0000000000000000000000000000000000000000000000000000000000000000", 1,
+        ).unwrap();
+        let engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        let runtime = PersistentBftRuntime::new(
+            engine, safety, evidence, ledger, validators(), &TestVerifier, &TestRoundChangeVerifier,
+        ).unwrap();
+        assert_eq!(runtime.engine().locked_block(), Some("block-A"));
+        drop(runtime);
+
+        remove_store_files(&safety_path, "safety.lock");
+        remove_store_files(&evidence_path, "evidence.lock");
+        let _ = std::fs::remove_file(&ledger_path);
+        let _ = std::fs::remove_file(ledger_path.with_extension("snapshot.json"));
+    }
+
+    #[test]
+    fn crash_after_ledger_append_recovers_safety_height_from_commit_qc() {
+        let safety_path = unique_path("recovery-safety");
+        let evidence_path = unique_path("recovery-evidence");
+        let ledger_path = unique_path("recovery-ledger.jsonl");
+        let genesis_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+        let execution = ExecutionConfig::new(ChainConfig::new(71), 2, 1_000);
+        let allocations = vec![("alice".into(), 100), ("bob".into(), 10)];
+        let mut expected = StateMachine::from_genesis(execution.clone(), allocations.clone()).unwrap();
+        let tx = Transaction {
+            chain_id: 71, sender: "alice".into(), recipient: "bob".into(),
+            amount: 25, fee: 2, nonce: 1, data: BTreeMap::new(),
+        };
+        let transition = expected.apply_block(&[tx.clone()], None).unwrap();
+        let mut block = Block {
+            header: BlockHeader {
+                chain_id: 71, protocol_version: PROTOCOL_VERSION, height: 1,
+                parent_hash: genesis_hash.into(), timestamp_ms: 10,
+                proposer: "v1".into(), transactions_root: String::new(),
+                state_root: transition.state_root,
+            },
+            transactions: vec![tx],
+        };
+        block.header.transactions_root = block.transactions_root().unwrap();
+        let block_hash = block.hash().unwrap();
+
+        let mut ledger = NodeLedger::open(&ledger_path, execution, allocations, genesis_hash, 1).unwrap();
+        ledger.append_block(block).unwrap(); // Simulates durable ledger append before safety-height update.
+        let mut safety = PersistentSafetyStore::open(&safety_path, 71, "v1", "set-A").unwrap();
+        let mut evidence = ConsensusEvidenceStore::open(&evidence_path, 71).unwrap();
+        let qc = commit_qc(1, &block_hash);
+        evidence.record_verified_commit_qc(qc).unwrap();
+
+        let recovered = PersistentBftRuntime::recover_commit_gap(
+            &mut safety, &evidence, &ledger, &validators(), "set-A", &TestVerifier,
+        ).unwrap();
+        assert_eq!(recovered.as_deref(), Some(block_hash.as_str()));
+        assert_eq!(safety.height(), 2);
+        assert_eq!(safety.last_committed_block_hash(), Some(block_hash.as_str()));
+
+        drop(evidence);
+        drop(safety);
+        drop(ledger);
+        remove_store_files(&safety_path, "safety.lock");
+        remove_store_files(&evidence_path, "evidence.lock");
+        let _ = std::fs::remove_file(&ledger_path);
+    }
+}
