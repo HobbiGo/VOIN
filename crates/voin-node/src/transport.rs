@@ -73,7 +73,7 @@ impl MutualTlsServer {
 
     pub async fn accept(&self) -> Result<TlsPeerStream, TlsTransportError> {
         let (socket, _) = self.listener.accept().await.map_err(TlsTransportError::Io)?;
-        let stream = self.acceptor.accept(socket).await.map_err(TlsTransportError::Tls)?;
+        let stream = self.acceptor.accept(socket).await.map_err(TlsTransportError::Io)?;
         Ok(TlsPeerStream::Inbound(stream))
     }
 }
@@ -99,7 +99,7 @@ pub async fn connect_mutual_tls(
     let socket = TcpStream::connect(address).await.map_err(TlsTransportError::Io)?;
     let name = ServerName::try_from(server_name.to_owned())
         .map_err(|_| TlsTransportError::InvalidServerName)?;
-    let stream = connector.connect(name, socket).await.map_err(TlsTransportError::Tls)?;
+    let stream = connector.connect(name, socket).await.map_err(TlsTransportError::Io)?;
     Ok(TlsPeerStream::Outbound(stream))
 }
 
