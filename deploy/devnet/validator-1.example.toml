@@ -22,18 +22,37 @@ amount = 1000000000
 [[validators]]
 id = "validator-1"
 voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000001"
 
 [[validators]]
 id = "validator-2"
 voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000002"
 
 [[validators]]
 id = "validator-3"
 voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000003"
 
 [[validators]]
 id = "validator-4"
 voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000004"
+
+[[peers]]
+validator_id = "validator-2"
+address = "127.0.0.1:9712"
+server_name = "validator-2"
+
+[[peers]]
+validator_id = "validator-3"
+address = "127.0.0.1:9713"
+server_name = "validator-3"
+
+[[peers]]
+validator_id = "validator-4"
+address = "127.0.0.1:9714"
+server_name = "validator-4"
 
 [tls]
 certificate_chain = "/etc/voin/pki/validator-1.crt"
