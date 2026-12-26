@@ -224,3 +224,44 @@ pub enum ValidatorConfigError {
     #[error("validator configuration I/O error: {0}")]
     Io(#[from] std::io::Error),
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tls_certificate_fingerprint_maps_to_one_validator_identity() {
+        let der = b"synthetic test certificate DER";
+        let fingerprint = hex::encode(Sha256::digest(der));
+        let config = ValidatorRuntimeConfig {
+            config_version: 1,
+            chain_id: 71001,
+            protocol_version: 1,
+            validator_id: "validator-1".into(),
+            validator_set_hash: "set-v1".into(),
+            listen_addr: "127.0.0.1:9711".parse().unwrap(),
+            data_dir: PathBuf::from("/tmp/voin-test"),
+            genesis_hash: "genesis".into(),
+            genesis_timestamp_ms: 1,
+            fee_per_transaction: 1,
+            max_supply: 100,
+            initial_balances: vec![],
+            validators: vec![ValidatorConfig {
+                id: "validator-1".into(),
+                voting_power: 1,
+                tls_cert_sha256: fingerprint.to_ascii_uppercase(),
+            }],
+            peers: vec![],
+            tls: MutualTlsConfig {
+                certificate_chain: PathBuf::from("unused.crt"),
+                private_key: PathBuf::from("unused.key"),
+                trusted_peer_ca: PathBuf::from("unused-ca.crt"),
+            },
+        };
+        assert_eq!(config.validator_id_for_tls_certificate(der).unwrap(), "validator-1");
+        assert!(matches!(
+            config.validator_id_for_tls_certificate(b"unregistered cert"),
+            Err(ValidatorConfigError::UnregisteredPeerCertificate)
+        ));
+    }
+}
