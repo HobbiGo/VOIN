@@ -1,0 +1,108 @@
+# VOIN Implementation Status Register
+
+**Baseline:** 2026-12-26  
+**Branch:** `main`  
+**Authority:** Complete Build Execution Plan v1.0  
+**Rule:** Status describes evidence currently present, not intention. Update this register whenever implementation or acceptance evidence changes.
+
+Status meanings: NOT STARTED, DESIGN, IN PROGRESS, IMPLEMENTED, INTEGRATED, REVIEW REQUIRED, APPROVED FOR RELEASE, DEFERRED.
+
+## L1 — Layer-1
+
+| ID | Module | Initial status | Evidence / next acceptance work |
+|---|---|---|---|
+| L1-01 | Protocol identity | DESIGN | RFC 0001 Draft 0.1; resolve D1-D9 and freeze versioning |
+| L1-02 | Transaction model | IN PROGRESS | Current string/u64/map model; typed action schema and strict parser required |
+| L1-03 | Block model | IN PROGRESS | Header and block encoding prototype; final schema and vectors open |
+| L1-04 | Hash and commitments | IN PROGRESS | SHA-256 domains and transaction Merkle prototype; state commitment design open |
+| L1-05 | Deterministic execution | IN PROGRESS | Basic state machine; typed actions, complete errors and invariants needed |
+| L1-06 | Fees and resources | DESIGN | Basic fee field exists; complete fee economics and numeric resource table absent |
+| L1-07 | Consensus | IN PROGRESS | Weighted vote building block; complete BFT protocol and safety review absent |
+| L1-08 | Validator network | NOT STARTED | Production authenticated P2P not evidenced |
+| L1-09 | Node process | DESIGN | Rust libraries exist; production validator executable/lifecycle not evidenced |
+| L1-10 | Durable storage | IN PROGRESS | Full-block BlockStore and replay exist; snapshots, compaction and bounded recovery absent |
+| L1-11 | Runtime and programs | NOT STARTED | Production deterministic VM/metering not evidenced |
+| L1-12 | Native assets and tokens | DESIGN | Basic account balances exist; full asset/token protocol and runtime not evidenced |
+
+## PQ — Cryptography, identity, and migration
+
+| ID | Module | Initial status | Evidence / next acceptance work |
+|---|---|---|---|
+| PQ-01 | Crypto suite registry | DESIGN | Prototype algorithm IDs; immutable registry and full encodings required |
+| PQ-02 | Signature verification | IN PROGRESS | ECDSA and ML-DSA-65 verifier prototype; interoperability and independent audit required |
+| PQ-03 | Adaptive Cryptography | DESIGN | Approved architecture direction; deterministic policy integration required |
+| PQ-04 | Hybrid Identity | DESIGN | Partial account signature policy; authenticated identity model required |
+| PQ-05 | Key lifecycle | DESIGN | Rotation/revocation/recovery not complete as consensus-bound state |
+| PQ-06 | Secure Migration | IN PROGRESS | Challenge/proof prototype; persistent one-time migration state and replay protection required |
+| PQ-07 | Proof Framework | DESIGN | Architecture approved; registry/verifier interfaces and implementations required |
+| PQ-08 | Crypto agility governance | DESIGN | Policy concept; activation/deprecation governance and tests required |
+
+## AI — VOIN AI Network and Verifiable Compute
+
+| ID | Module | Initial status | Evidence / next acceptance work |
+|---|---|---|---|
+| AI-01 | Provider registry | NOT STARTED | No integrated production registry evidenced |
+| AI-02 | Model/artifact registry | NOT STARTED | No integrated registry evidenced |
+| AI-03 | Job specification | DESIGN | Blueprint lifecycle; versioned job schema required |
+| AI-04 | Marketplace | NOT STARTED | No integrated marketplace evidenced |
+| AI-05 | Scheduler | NOT STARTED | No integrated scheduler evidenced |
+| AI-06 | Execution agents | NOT STARTED | Isolated provider execution not evidenced |
+| AI-07 | Verifiable Compute | DESIGN | Approved architecture direction; task-specific verification required |
+| AI-08 | Proof integration | DESIGN | Depends on Proof Framework |
+| AI-09 | Metering and settlement | DESIGN | Requires verified receipts and L1 settlement interface |
+| AI-10 | AI API/SDK | NOT STARTED | Versioned API and SDK not evidenced |
+| AI-11 | Privacy and security | DESIGN | Blueprint principles; service-specific threat model and controls required |
+
+## MC — Multi-chain
+
+| ID | Module | Initial status | Evidence / next acceptance work |
+|---|---|---|---|
+| MC-01 | Chain adapter interface | DESIGN | Blueprint target; versioned contract required |
+| MC-02 | Chain observers | NOT STARTED | No VOIN L1-integrated observer service evidenced |
+| MC-03 | Message format | DESIGN | Requirements documented; exact canonical message RFC required |
+| MC-04 | Proof verification | NOT STARTED | No production proof verifier evidenced |
+| MC-05 | Relayer coordination | NOT STARTED | No integrated relayer service evidenced |
+| MC-06 | Bridge state | NOT STARTED | No complete bridge state machine evidenced |
+| MC-07 | Asset controls | NOT STARTED | No value-bearing bridge authorized |
+| MC-08 | Bridge API/SDK | NOT STARTED | No integrated API/SDK evidenced |
+
+## EC — Wallet and ecosystem
+
+| ID | Module | Initial status | Evidence / next acceptance work |
+|---|---|---|---|
+| EC-01 | Address/account library | DESIGN | Address derivation not frozen |
+| EC-02 | Wallet core | DESIGN | Existing EVM wallet/presale integration is separate; Rust L1 wallet not evidenced |
+| EC-03 | Key custody/recovery | DESIGN | Key lifecycle architecture; production custody/recovery not evidenced |
+| EC-04 | CLI | NOT STARTED | Rust L1 CLI not evidenced |
+| EC-05 | SDK | NOT STARTED | Stable Rust L1 SDK not evidenced |
+| EC-06 | RPC | DESIGN | Python gateway is separate; Rust L1 RPC not evidenced |
+| EC-07 | Indexer | NOT STARTED | Rebuildable Rust L1 indexer not evidenced |
+| EC-08 | Explorer | DESIGN | Existing browser explorer is legacy/supporting UI; canonical L1 integration not verified |
+| EC-09 | Developer portal | DESIGN | Documentation exists; complete developer portal not evidenced |
+| EC-10 | Monitoring | DESIGN | CI and basic service configuration exist; validator/AI/bridge operations monitoring incomplete |
+
+## OPS and FUTURE
+
+| ID | Module | Initial status | Evidence / next acceptance work |
+|---|---|---|---|
+| OPS-01 | Governance | DESIGN | Repository governance exists; on-chain protocol governance not complete |
+| OPS-02 | Release engineering | IN PROGRESS | CI workflows exist; reproducible release provenance and full policy needed |
+| OPS-03 | Configuration/secrets | IN PROGRESS | Existing gateway configuration; ecosystem-wide secret/config audit open |
+| OPS-04 | Dependency security | IN PROGRESS | Lockfiles and CI exist; comprehensive advisory/SBOM review open |
+| OPS-05 | Incident response | DESIGN | Blueprint requirements; complete operational runbooks and drills required |
+| OPS-06 | Documentation | IN PROGRESS | Blueprint, RFC and audits exist; keep synchronized with implementation |
+| OPS-07 | Test infrastructure | IN PROGRESS | Rust/Python/Worker workflows exist; fuzz, differential and adversarial harnesses incomplete |
+| FUT-01 | Communication/session trust | DESIGN | Application integration concept only; media transport remains off-chain |
+| FUT-02 | Connected-device identity | DESIGN | Application integration concept only |
+| FUT-03 | Creator/content rights | DESIGN | Application integration concept only |
+| FUT-04 | XR/spatial session trust | DESIGN | Application integration concept only |
+
+## Progress update rules
+
+1. Never upgrade status based only on a directory, interface stub, mock, or successful compile.
+2. IMPLEMENTED requires meaningful behavior plus module-level tests.
+3. INTEGRATED requires contract and end-to-end evidence across dependent modules.
+4. REVIEW REQUIRED applies when implementation exists but independent/security review remains.
+5. APPROVED FOR RELEASE requires all applicable technical, security, operational and explicit release gates.
+6. Update this file in the same milestone as code/documentation changes; include commit references and test evidence in a dated progress log.
+7. Do not remove or downgrade findings without evidence and review.
