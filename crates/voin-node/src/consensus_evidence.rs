@@ -212,7 +212,7 @@ impl ConsensusEvidenceStore {
 fn canonical_evidence(evidence: &ConsensusEvidence) -> Result<Vec<u8>, EvidenceStoreError> {
     let mut normalized = evidence.clone();
     match &mut normalized {
-        ConsensusEvidence::PrevoteQc(qc) | ConsensusEvidence::CommitQc(qc) => {
+        ConsensusEvidence::PrevoteQc(qc) | ConsensusEvidence::CommitQc(qc) | ConsensusEvidence::NilPrecommitQc(qc) => {
             qc.votes.sort_by(|a, b| a.validator_id.cmp(&b.validator_id));
         }
         ConsensusEvidence::RoundChange(certificate) => {
