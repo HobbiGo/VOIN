@@ -385,7 +385,7 @@ mod tests {
             chain_id: 71, sender: "alice".into(), recipient: "bob".into(),
             amount: 25, fee: 2, nonce: 1, data: BTreeMap::new(),
         };
-        let transition = expected.apply_block(&[tx.clone()], None).unwrap();
+        let transition = expected.apply_block(std::slice::from_ref(&tx), None).unwrap();
         let mut block = Block {
             header: BlockHeader {
                 chain_id: 71, protocol_version: PROTOCOL_VERSION, height: 1,
