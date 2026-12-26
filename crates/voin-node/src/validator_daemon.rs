@@ -50,6 +50,21 @@ impl ValidatorDaemon {
         B: ProposalBlockVerifier + Send + Sync + 'static,
         C: CommitPayloadResolver + 'static,
     {
+        Self::run_with_consensus_starting(config, driver, None).await
+    }
+
+    /// Development-only entry point: after the peer mesh has had time to form,
+    /// the selected local proposer starts one deterministic proposal.
+    pub async fn run_with_consensus_starting<K, B, C>(
+        config: ValidatorRuntimeConfig,
+        driver: Arc<Mutex<PersistentConsensusDriver<K, B, C>>>,
+        initial_proposal: Option<(String, Vec<u8>)>,
+    ) -> Result<(), ValidatorDaemonError>
+    where
+        K: ValidatorKeyProvider + 'static,
+        B: ProposalBlockVerifier + Send + Sync + 'static,
+        C: CommitPayloadResolver + 'static,
+    {
         config.validate()?;
         {
             let guard = driver.lock().await;
@@ -66,6 +81,27 @@ impl ValidatorDaemon {
         let local_addr = server.local_addr()?;
         let config = Arc::new(config);
         let (broadcast_tx, _) = broadcast::channel::<crate::p2p::ConsensusWireMessage>(1024);
+        if let Some((block_hash, block_data)) = initial_proposal {
+            let proposal_driver = Arc::clone(&driver);
+            let proposal_tx = broadcast_tx.clone();
+            tokio::spawn(async move {
+                // This delay is a devnet convenience, not a protocol timeout.
+                sleep(Duration::from_secs(5)).await;
+                let messages = {
+                    let mut guard = proposal_driver.lock().await;
+                    guard.propose_block(block_hash, block_data)
+                };
+                match messages {
+                    Ok(messages) => {
+                        for message in messages {
+                            let _ = proposal_tx.send(message);
+                        }
+                        println!("devnet_initial_proposal_submitted");
+                    }
+                    Err(error) => eprintln!("devnet_initial_proposal_failed error={error}"),
+                }
+            });
+        }
         let health = Arc::new(ValidatorHealth::default());
         health.set_ready(true);
         if let Some(address) = config.health_listen_addr {
