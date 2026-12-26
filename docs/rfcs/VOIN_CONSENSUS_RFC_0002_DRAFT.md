@@ -185,8 +185,9 @@ No wire format, proposer algorithm, or production consensus rule is frozen by th
 
 The repository currently contains:
 - a weighted vote/quorum building block in `voin-consensus`;
+- a set-bound `BftVote` envelope, per-block vote accumulator, and external quorum-certificate verification function;
 - a persistent validator safety store in `voin-node` with persist-before-sign intents, anti-equivocation checks, lock persistence, certificate-gated round/height transitions, checksums, and process locking.
 
-It does not yet contain a complete BFT proposal/round engine, cryptographic quorum-certificate verifier, authenticated validator network, or independent safety proof/review. The safety-store certificate APIs trust the caller to have verified the relevant certificate and must not be exposed directly to untrusted input.
+It does not yet contain a complete BFT proposal/round engine, authenticated validator network, or independent safety proof/review. The safety-store certificate APIs trust the caller to have verified the relevant certificate and must not be exposed directly to untrusted input.
 
 **Status: Draft / development only / not approved for production.**
