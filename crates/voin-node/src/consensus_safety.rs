@@ -15,7 +15,7 @@ use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
-use voin_consensus::VotePhase;
+use voin_consensus::{Vote, VotePhase};
 
 const SAFETY_RECORD_VERSION: u16 = 1;
 
@@ -126,6 +126,36 @@ impl PersistentSafetyStore {
     pub fn round(&self) -> u32 { self.state.round }
     pub fn sequence(&self) -> u64 { self.state.sequence }
     pub fn locked_block_hash(&self) -> Option<&str> { self.state.locked_block_hash.as_deref() }
+
+    /// Persist vote intent before invoking the signer. If signing fails or the
+    /// process crashes, only the exact same vote can be signed on retry.
+    pub fn sign_vote_with_persistence<E, F>(
+        &mut self,
+        height: u64,
+        round: u32,
+        phase: VotePhase,
+        block_hash: &str,
+        signer: F,
+    ) -> Result<Vote, VoteSigningError<E>>
+    where
+        F: FnOnce(&Vote) -> Result<Vec<u8>, E>,
+    {
+        self.authorize_vote(height, round, phase, block_hash)
+            .map_err(VoteSigningError::Safety)?;
+        let mut vote = Vote {
+            chain_id: self.state.chain_id,
+            height,
+            round,
+            phase,
+            validator_id: self.state.validator_id.clone(),
+            block_hash: block_hash.to_owned(),
+            signature: Vec::new(),
+        };
+        let signature = signer(&vote).map_err(VoteSigningError::Signer)?;
+        if signature.is_empty() { return Err(VoteSigningError::EmptySignature); }
+        vote.signature = signature;
+        Ok(vote)
+    }
 
     /// Persist the exact vote intent before signing. Repeating the same intent
     /// after a crash is allowed; a different block for the same phase is denied.
@@ -334,6 +364,13 @@ fn validate_state(state: &SafetyPayload) -> Result<(), SafetyStoreError> {
     Ok(())
 }
 
+#[derive(Debug)]
+pub enum VoteSigningError<E> {
+    Safety(SafetyStoreError),
+    Signer(E),
+    EmptySignature,
+}
+
 #[derive(Debug, Error)]
 pub enum SafetyStoreError {
     #[error("safety store I/O error: {0}")] Io(#[from] std::io::Error),
@@ -441,6 +478,51 @@ mod tests {
         }
         assert!(matches!(PersistentSafetyStore::open(&path, 71, "validator-1", "set-A"),
             Err(SafetyStoreError::ValidatorSetChanged)));
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path.with_extension("safety.lock"));
+    }
+
+    #[test]
+    fn signing_is_gated_by_persisted_intent_and_can_retry_exact_vote_after_signer_failure() {
+        let path = path();
+        {
+            let mut store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
+            let failed = store.sign_vote_with_persistence(1, 0, VotePhase::Prevote, "block-A",
+                |_vote| Err::<Vec<u8>, _>("signer unavailable"));
+            assert!(matches!(failed, Err(VoteSigningError::Signer("signer unavailable"))));
+        }
+        {
+            let mut store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
+            let vote = store.sign_vote_with_persistence(1, 0, VotePhase::Prevote, "block-A",
+                |_vote| Ok::<Vec<u8>, &str>(b"signature".to_vec())).unwrap();
+            assert_eq!(vote.chain_id, 71);
+            assert_eq!(vote.validator_id, "validator-1");
+            assert_eq!(vote.signature, b"signature".to_vec());
+            assert!(matches!(
+                store.sign_vote_with_persistence(1, 0, VotePhase::Prevote, "block-B",
+                    |_vote| Ok::<Vec<u8>, &str>(b"other".to_vec())),
+                Err(VoteSigningError::Safety(SafetyStoreError::DoubleVotePrevented))
+            ));
+        }
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path.with_extension("safety.lock"));
+    }
+
+    #[test]
+    fn modified_safety_record_fails_checksum_validation() {
+        let path = path();
+        {
+            let mut store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
+            store.authorize_vote(1, 0, VotePhase::Prevote, "block-A").unwrap();
+        }
+        let mut bytes = fs::read(&path).unwrap();
+        let position = bytes.windows(7).position(|w| w == b"block-A").unwrap();
+        bytes[position + 6] = b'B';
+        fs::write(&path, bytes).unwrap();
+        assert!(matches!(
+            PersistentSafetyStore::open(&path, 71, "validator-1", "set-A"),
+            Err(SafetyStoreError::ChecksumMismatch)
+        ));
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(path.with_extension("safety.lock"));
     }
