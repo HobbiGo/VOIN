@@ -38,6 +38,8 @@ impl ProposalBlockVerifier for FixtureBlockVerifier {
         block.header.chain_id == self.chain_id
             && block.header.height == 1
             && block.header.parent_hash == self.parent_hash
+            && block.header.proposer == proposal.proposer_id
+            && proposal.parent_hash == self.parent_hash
             && block.header.state_root == self.expected_state_root
             && block.transactions.is_empty()
             && block.transactions_root().is_ok_and(|root| root == block.header.transactions_root)
