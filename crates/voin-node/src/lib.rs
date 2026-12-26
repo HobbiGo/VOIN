@@ -12,6 +12,7 @@ use thiserror::Error;
 
 pub mod block_store;
 pub mod ledger;
+pub mod rpc;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {
