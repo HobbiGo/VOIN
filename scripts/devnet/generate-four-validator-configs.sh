@@ -11,6 +11,8 @@ umask 077
 
 openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 7 \
   -subj "/CN=VOIN disposable devnet CA" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -keyout "$PKI/ca.key" -out "$PKI/ca.crt" >/dev/null 2>&1
 
 declare -a FINGERPRINTS
