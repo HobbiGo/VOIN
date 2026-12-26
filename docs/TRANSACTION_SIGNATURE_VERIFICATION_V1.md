@@ -1,6 +1,6 @@
 # Transaction Signature Verification v1
 
-Status: implementation prototype on a feature branch. Not audited and not approved for production.
+Status: implementation prototype present on main. Not audited, not protocol-frozen, and not approved for production.
 
 ## 1. Scope
 
