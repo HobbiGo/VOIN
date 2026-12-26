@@ -226,12 +226,21 @@ where
         match qc.phase {
             VotePhase::Prevote => {
                 if self.runtime.engine().step() == BftRoundStep::Propose {
+                    let engine = self.runtime.engine();
+                    if qc.block_hash.is_empty()
+                        || qc.chain_id != engine.chain_id()
+                        || qc.height != engine.height()
+                        || qc.round != engine.round()
+                        || qc.validator_set_hash != engine.validator_set_hash()
+                    {
+                        return Err(ConsensusDriverError::ConflictingPendingPrevoteQc);
+                    }
                     let context = QuorumContext {
-                        chain_id: qc.chain_id,
-                        height: qc.height,
-                        round: qc.round,
+                        chain_id: engine.chain_id(),
+                        height: engine.height(),
+                        round: engine.round(),
                         phase: VotePhase::Prevote,
-                        validator_set_hash: qc.validator_set_hash.clone(),
+                        validator_set_hash: engine.validator_set_hash().to_owned(),
                     };
                     verify_quorum_certificate(&qc, &context, &self.validators, &self.crypto)?;
                     if let Some(pending) = &self.pending_prevote_qc {
