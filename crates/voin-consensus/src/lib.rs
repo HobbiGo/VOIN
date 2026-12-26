@@ -475,6 +475,37 @@ mod tests {
     }
 
     #[test]
+    fn proposal_verifies_lower_round_prevote_certificate() {
+        let set = validators();
+        let qc = QuorumCertificate {
+            chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+            validator_set_hash: "set-A".into(), block_hash: "block-A".into(),
+            votes: vec![bft_vote("v1", "block-A"), bft_vote("v2", "block-A"), bft_vote("v3", "block-A")],
+        };
+        let proposer = select_weighted_proposer(&set, 71, 1, 1, "set-A", "genesis").unwrap();
+        let proposal = BftProposal { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(),
+            proposer_id: proposer, parent_hash: "genesis".into(), block_hash: "block-A".into(),
+            block_data: b"block-bytes".to_vec(), valid_round_certificate: Some(qc), signature: b"proposal-valid".to_vec() };
+        let context = ProposalContext { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(), parent_hash: "genesis".into() };
+        assert_eq!(verify_bft_proposal(&proposal, &context, &set, &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Ok(()));
+    }
+
+    #[test]
+    fn proposal_rejects_insufficient_valid_round_certificate() {
+        let set = validators();
+        let qc = QuorumCertificate {
+            chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+            validator_set_hash: "set-A".into(), block_hash: "block-A".into(),
+            votes: vec![bft_vote("v1", "block-A"), bft_vote("v2", "block-A")],
+        };
+        let proposer = select_weighted_proposer(&set, 71, 1, 1, "set-A", "genesis").unwrap();
+        let proposal = BftProposal { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(),
+            proposer_id: proposer, parent_hash: "genesis".into(), block_hash: "block-A".into(),
+            block_data: b"block-bytes".to_vec(), valid_round_certificate: Some(qc), signature: b"proposal-valid".to_vec() };
+        let context = ProposalContext { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(), parent_hash: "genesis".into() };
+        assert_eq!(verify_bft_proposal(&proposal, &context, &set, &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::InvalidValidRoundProof));
+    }
+    #[test]
     fn proposer_selection_is_deterministic_for_committed_context() {
         let set = validators();
         let first = select_weighted_proposer(&set, 71, 9, 2, "set-hash", "parent-hash").unwrap();
