@@ -49,7 +49,7 @@ where
     prevote_accumulator: BftVoteAccumulator,
     precommit_accumulator: BftVoteAccumulator,
     committed: bool,
-    round_changes: BTreeMap<String, RoundChange>,
+    round_changes: BTreeMap<(u32, String), RoundChange>,
     round_change_intent: Option<PersistentRoundChangeIntentStore>,
 }
 
@@ -261,25 +261,33 @@ where
         {
             return Err(ConsensusDriverError::InvalidRoundChange);
         }
-        if self.round_changes.contains_key(&message.validator_id) {
+        let target_round = message.target_round;
+        let key = (target_round, message.validator_id.clone());
+        if self.round_changes.contains_key(&key) {
             return Err(ConsensusDriverError::DuplicateRoundChange);
         }
-        self.round_changes.insert(message.validator_id.clone(), message);
+        self.round_changes.insert(key, message);
+        let round_messages: Vec<RoundChange> = self.round_changes
+            .iter()
+            .filter(|((round, _), _)| *round == target_round)
+            .map(|(_, message)| message.clone())
+            .collect();
         let mut power = 0u128;
-        for id in self.round_changes.keys() {
-            power = power.checked_add(self.validators.voting_power(id).unwrap_or(0) as u128)
-                .ok_or(ConsensusDriverError::VotingPowerOverflow)?;
+        for change in &round_messages {
+            power = power.checked_add(
+                self.validators.voting_power(&change.validator_id).unwrap_or(0) as u128
+            ).ok_or(ConsensusDriverError::VotingPowerOverflow)?;
         }
         if !self.validators.has_quorum(power) {
             return Ok(Vec::new());
         }
-        let first = self.round_changes.values().next().ok_or(ConsensusDriverError::InvalidRoundChange)?;
+        let first = round_messages.first().ok_or(ConsensusDriverError::InvalidRoundChange)?;
         let certificate = RoundChangeCertificate {
             chain_id: first.chain_id,
             height: first.height,
-            target_round: first.target_round,
+            target_round,
             validator_set_hash: first.validator_set_hash.clone(),
-            messages: self.round_changes.values().cloned().collect(),
+            messages: round_messages,
         };
         self.runtime.advance_round(&certificate, &self.crypto, &self.crypto)?;
         self.round_changes.clear();
