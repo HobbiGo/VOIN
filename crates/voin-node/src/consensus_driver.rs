@@ -54,8 +54,8 @@ where
 impl<K, B, C> PersistentConsensusDriver<K, B, C>
 where
     K: ValidatorKeyProvider,
-    B: ProposalBlockVerifier,
-    C: CommitPayloadResolver,
+    B: ProposalBlockVerifier + Send + Sync + 'static,
+    C: CommitPayloadResolver + 'static,
 {
     pub fn new(
         runtime: PersistentBftRuntime,
