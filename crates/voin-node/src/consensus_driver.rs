@@ -190,7 +190,7 @@ where
             || message.target_round <= engine.round()
             || message.validator_set_hash != engine.validator_set_hash()
             || self.validators.voting_power(&message.validator_id).is_none()
-            || !self.crypto.verify(&message)
+            || !voin_consensus::RoundChangeVerifier::verify(&self.crypto, &message)
         {
             return Err(ConsensusDriverError::InvalidRoundChange);
         }
