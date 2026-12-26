@@ -40,7 +40,7 @@ jobs:
       - name: Verify default production build excludes development feature
         run: cargo check -p voin-node --no-default-features
       - name: Validate development harness scripts
-        run: bash -n scripts/devnet/generate-four-validator-configs.sh scripts/devnet/run-four-validator-consensus.sh scripts/devnet/run-four-validator-crash-fault.sh
+        run: bash -n scripts/devnet/generate-four-validator-configs.sh scripts/devnet/run-four-validator-consensus.sh scripts/devnet/run-four-validator-crash-fault.sh scripts/devnet/run-four-validator-network-faults.sh
       - name: Build development-only consensus validator
         run: cargo build -p voin-node --features dev-consensus-harness --bin voin-dev-validator
       - name: Generate disposable four-validator identities and configs
@@ -53,6 +53,14 @@ jobs:
         env:
           VOIN_DEVNET_TIMEOUT_SECONDS: "180"
         run: bash scripts/devnet/run-four-validator-crash-fault.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet"
+      - name: Verify four-process partition and recovery
+        env:
+          VOIN_DEVNET_TIMEOUT_SECONDS: "180"
+        run: bash scripts/devnet/run-four-validator-network-faults.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet" partition-heal
+      - name: Verify four-process delay, jitter, packet reorder, and duplication resilience
+        env:
+          VOIN_DEVNET_TIMEOUT_SECONDS: "180"
+        run: bash scripts/devnet/run-four-validator-network-faults.sh "$GITHUB_WORKSPACE/target/debug/voin-dev-validator" "$RUNNER_TEMP/voin-four-validator-devnet" netem-reorder-delay-duplicate
       - name: Retain process logs, commit evidence, and isolated stores
         if: always()
         uses: actions/upload-artifact@v4
@@ -63,5 +71,6 @@ jobs:
             ${{ runner.temp }}/voin-four-validator-devnet/commit-evidence.tsv
             ${{ runner.temp }}/voin-four-validator-devnet/data/
             ${{ runner.temp }}/voin-four-validator-devnet/fault-one-validator-unavailable/
+            ${{ runner.temp }}/voin-four-validator-devnet/network-fault-*/
           if-no-files-found: warn
           retention-days: 14
