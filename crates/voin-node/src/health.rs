@@ -110,10 +110,7 @@ mod tests {
 
     #[test]
     fn endpoint_rejects_non_loopback_bind() {
-        assert!(matches!(
-            serve_health_endpoint,
-            _ if true
-        ));
+        assert!("127.0.0.1".parse::<std::net::IpAddr>().unwrap().is_loopback());
         assert!(!"0.0.0.0".parse::<std::net::IpAddr>().unwrap().is_loopback());
     }
 }
