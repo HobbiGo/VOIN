@@ -37,6 +37,7 @@ struct SafetyPayload {
     sequence: u64,
     locked_block_hash: Option<String>,
     locked_round: Option<u32>,
+    locked_certificate_digest: Option<String>,
     prevote_intent: Option<VoteIntent>,
     precommit_intent: Option<VoteIntent>,
     last_committed_block_hash: Option<String>,
@@ -108,6 +109,7 @@ impl PersistentSafetyStore {
                 sequence: 0,
                 locked_block_hash: None,
                 locked_round: None,
+                locked_certificate_digest: None,
                 prevote_intent: None,
                 precommit_intent: None,
                 last_committed_block_hash: None,
@@ -135,11 +137,7 @@ impl PersistentSafetyStore {
         self.ensure_healthy()?;
         if height != self.state.height { return Err(SafetyStoreError::UnexpectedHeight); }
         if round < self.state.round { return Err(SafetyStoreError::RoundRegression); }
-        if round > self.state.round {
-            self.state.round = round;
-            self.state.prevote_intent = None;
-            self.state.precommit_intent = None;
-        }
+        if round > self.state.round { return Err(SafetyStoreError::RoundAdvanceRequiresCertificate); }
 
         if let Some(locked) = self.state.locked_block_hash.as_deref() {
             if !block_hash.is_empty() && block_hash != locked {
@@ -169,6 +167,24 @@ impl PersistentSafetyStore {
         Ok(VoteIntentStatus::PersistedNow)
     }
 
+    /// Advance to a higher round only after the caller verifies the
+    /// protocol-defined round-change certificate. Locks are never cleared here.
+    pub fn advance_round_after_verified_certificate(
+        &mut self,
+        height: u64,
+        new_round: u32,
+        certificate_digest: &str,
+    ) -> Result<(), SafetyStoreError> {
+        self.ensure_healthy()?;
+        if height != self.state.height { return Err(SafetyStoreError::UnexpectedHeight); }
+        if new_round <= self.state.round { return Err(SafetyStoreError::RoundRegression); }
+        if certificate_digest.trim().is_empty() { return Err(SafetyStoreError::MissingCertificateEvidence); }
+        self.state.round = new_round;
+        self.state.prevote_intent = None;
+        self.state.precommit_intent = None;
+        self.persist()
+    }
+
     /// Call only after the caller has cryptographically verified a prevote
     /// quorum certificate for this exact chain/height/round/block.
     pub fn record_verified_lock(
@@ -180,12 +196,7 @@ impl PersistentSafetyStore {
     ) -> Result<(), SafetyStoreError> {
         self.ensure_healthy()?;
         if height != self.state.height { return Err(SafetyStoreError::UnexpectedHeight); }
-        if round < self.state.round { return Err(SafetyStoreError::RoundRegression); }
-        if round > self.state.round {
-            self.state.round = round;
-            self.state.prevote_intent = None;
-            self.state.precommit_intent = None;
-        }
+        if round != self.state.round { return Err(SafetyStoreError::RoundAdvanceRequiresCertificate); }
         if block_hash.trim().is_empty() || certificate_digest.trim().is_empty() {
             return Err(SafetyStoreError::MissingCertificateEvidence);
         }
@@ -200,6 +211,7 @@ impl PersistentSafetyStore {
         self.state.round = round;
         self.state.locked_block_hash = Some(block_hash.to_owned());
         self.state.locked_round = Some(round);
+        self.state.locked_certificate_digest = Some(certificate_digest.to_owned());
         self.persist()
     }
 
@@ -228,6 +240,7 @@ impl PersistentSafetyStore {
         self.state.validator_set_hash = next_validator_set_hash.to_owned();
         self.state.locked_block_hash = None;
         self.state.locked_round = None;
+        self.state.locked_certificate_digest = None;
         self.state.prevote_intent = None;
         self.state.precommit_intent = None;
         self.persist()
@@ -306,7 +319,9 @@ fn validate_state(state: &SafetyPayload) -> Result<(), SafetyStoreError> {
     if state.height == 0 || state.validator_id.trim().is_empty() || state.validator_set_hash.trim().is_empty() {
         return Err(SafetyStoreError::InvalidState);
     }
-    if state.locked_block_hash.is_some() != state.locked_round.is_some() {
+    if state.locked_block_hash.is_some() != state.locked_round.is_some()
+        || state.locked_block_hash.is_some() != state.locked_certificate_digest.is_some()
+    {
         return Err(SafetyStoreError::InvalidState);
     }
     if let Some(round) = state.locked_round {
@@ -331,6 +346,7 @@ pub enum SafetyStoreError {
     #[error("persisted safety state is inconsistent")] InvalidState,
     #[error("vote height does not match the current safety height")] UnexpectedHeight,
     #[error("vote round regressed")] RoundRegression,
+    #[error("round advancement requires a verified round-change certificate")] RoundAdvanceRequiresCertificate,
     #[error("validator already persisted a conflicting vote in this phase and round")] DoubleVotePrevented,
     #[error("vote conflicts with the persisted lock")] LockedBlockConflict,
     #[error("non-nil precommit requires a matching persisted lock")] PrecommitWithoutMatchingLock,
@@ -392,6 +408,7 @@ mod tests {
         {
             let mut store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
             store.record_verified_lock(1, 0, "block-A", "certificate-digest").unwrap();
+            store.advance_round_after_verified_certificate(1, 1, "round-change-certificate").unwrap();
             assert!(matches!(store.authorize_vote(1, 1, VotePhase::Prevote, "block-B"),
                 Err(SafetyStoreError::LockedBlockConflict)));
         }
@@ -399,6 +416,8 @@ mod tests {
             let store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
             assert_eq!(store.locked_block_hash(), Some("block-A"));
             assert_eq!(store.round(), 1);
+            assert_eq!(store.authorize_vote(1, 1, VotePhase::Prevote, "block-A").unwrap(),
+                VoteIntentStatus::PersistedNow);
         }
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(path.with_extension("safety.lock"));
