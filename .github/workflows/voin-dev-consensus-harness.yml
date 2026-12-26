@@ -1,0 +1,39 @@
+name: VOIN development consensus harness checks
+
+on:
+  push:
+    branches:
+      - test/four-process-bft-fault-harness
+    paths:
+      - "crates/voin-node/**"
+      - "crates/voin-consensus/**"
+      - "crates/voin-core/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/voin-dev-consensus-harness.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "crates/voin-node/**"
+      - "crates/voin-consensus/**"
+      - "crates/voin-core/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/voin-dev-consensus-harness.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dev-consensus-feature:
+    name: Compile and test opt-in development feature
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify feature-enabled crate
+        run: cargo test -p voin-node --features dev-consensus-harness --no-fail-fast
+      - name: Verify default production build excludes development feature
+        run: cargo check -p voin-node --no-default-features
