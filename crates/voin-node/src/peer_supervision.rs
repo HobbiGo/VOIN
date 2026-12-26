@@ -47,17 +47,11 @@ pub enum PeerHealth {
     Unhealthy,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct PeerHealthTracker {
     last_authenticated: Option<Instant>,
     last_failure: Option<Instant>,
     consecutive_failures: u32,
-}
-
-impl Default for PeerHealthTracker {
-    fn default() -> Self {
-        Self { last_authenticated: None, last_failure: None, consecutive_failures: 0 }
-    }
 }
 
 impl PeerHealthTracker {
