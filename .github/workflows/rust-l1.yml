@@ -51,3 +51,9 @@ jobs:
           fi
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Build validator daemon and verify four-process mTLS mesh
+        shell: bash
+        run: |
+          cargo build -p voin-node --bin voin-validator
+          bash scripts/devnet/generate-four-validator-configs.sh /tmp/voin-four-validator-devnet
+          bash scripts/devnet/run-four-validator-processes.sh target/debug/voin-validator /tmp/voin-four-validator-devnet
