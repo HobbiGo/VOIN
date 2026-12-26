@@ -716,6 +716,115 @@ mod tests {
         let context = ProposalContext { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(), parent_hash: "genesis".into() };
         assert_eq!(verify_bft_proposal(&proposal, &context, &set, &ProposalTestVerifier, &ProposalTestVerifier, &BftTestVerifier), Err(ConsensusError::InvalidValidRoundProof));
     }
+
+    struct RoundChangeTestVerifier;
+    impl RoundChangeVerifier for RoundChangeTestVerifier {
+        fn verify(&self, message: &RoundChange) -> bool { message.signature == b"rc-valid".to_vec() }
+    }
+
+    fn qc_for(phase: VotePhase, round: u32, block: &str) -> QuorumCertificate {
+        let mut votes = Vec::new();
+        for id in ["v1", "v2", "v3"] {
+            let mut v = bft_vote(id, block);
+            v.phase = phase;
+            v.round = round;
+            votes.push(v);
+        }
+        QuorumCertificate { chain_id: 71, height: 1, round, phase,
+            validator_set_hash: "set-A".into(), block_hash: block.into(), votes }
+    }
+
+    fn round_change(id: &str, target: u32, qc: Option<QuorumCertificate>) -> RoundChange {
+        RoundChange { chain_id: 71, height: 1, target_round: target,
+            validator_set_hash: "set-A".into(), validator_id: id.into(),
+            highest_prevote_qc: qc, signature: b"rc-valid".to_vec() }
+    }
+
+    #[test]
+    fn round_engine_locks_on_prevote_qc_and_commits_only_matching_precommit_qc() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        engine.enter_prevote().unwrap();
+        assert_eq!(engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap(),
+            BftRoundAction::Precommit("block-A".into()));
+        assert_eq!(engine.locked_block(), Some("block-A"));
+        assert_eq!(engine.step(), BftRoundStep::Precommit);
+        assert_eq!(engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, "block-A"), &BftTestVerifier).unwrap(),
+            BftRoundAction::Commit("block-A".into()));
+        assert_eq!(engine.step(), BftRoundStep::Committed);
+        assert_eq!(engine.committed_block(), Some("block-A"));
+    }
+
+    #[test]
+    fn round_engine_rejects_precommit_without_matching_lock() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        engine.enter_prevote().unwrap();
+        engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
+        assert_eq!(engine.record_precommit_qc(qc_for(VotePhase::Precommit, 0, "block-B"), &BftTestVerifier),
+            Err(ConsensusError::CommitWithoutMatchingLock));
+    }
+
+    #[test]
+    fn local_timeout_requests_but_does_not_advance_round() {
+        let engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        assert_eq!(engine.on_timeout().unwrap(), BftRoundAction::RequestRoundChange(1));
+        assert_eq!(engine.round(), 0);
+        assert_eq!(engine.step(), BftRoundStep::Propose);
+    }
+
+    #[test]
+    fn round_change_quorum_advances_round_and_preserves_existing_lock() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        engine.enter_prevote().unwrap();
+        let prevote = qc_for(VotePhase::Prevote, 0, "block-A");
+        engine.record_prevote_qc(prevote.clone(), &BftTestVerifier).unwrap();
+        let certificate = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 1, Some(prevote.clone())),
+                round_change("v2", 1, Some(prevote.clone())),
+                round_change("v3", 1, Some(prevote)),
+            ] };
+        assert_eq!(engine.advance_round(&certificate, &RoundChangeTestVerifier, &BftTestVerifier).unwrap(),
+            BftRoundAction::RoundAdvanced(1));
+        assert_eq!(engine.round(), 1);
+        assert_eq!(engine.step(), BftRoundStep::Propose);
+        assert_eq!(engine.locked_block(), Some("block-A"));
+        assert_eq!(engine.valid_round(), Some(0));
+    }
+
+    #[test]
+    fn round_change_requires_quorum_and_authenticated_messages() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        let insufficient = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 1, None), round_change("v2", 1, None),
+            ] };
+        assert_eq!(engine.advance_round(&insufficient, &RoundChangeTestVerifier, &BftTestVerifier),
+            Err(ConsensusError::InsufficientQuorum));
+        let mut forged = round_change("v1", 1, None);
+        forged.signature = b"forged".to_vec();
+        let invalid = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
+            validator_set_hash: "set-A".into(), messages: vec![
+                forged, round_change("v2", 1, None), round_change("v3", 1, None),
+            ] };
+        assert_eq!(engine.advance_round(&invalid, &RoundChangeTestVerifier, &BftTestVerifier),
+            Err(ConsensusError::InvalidSignature));
+        assert_eq!(engine.round(), 0);
+    }
+
+    #[test]
+    fn round_change_rejects_conflicting_highest_qcs_at_same_round() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        let certificate = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 2,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 2, Some(qc_for(VotePhase::Prevote, 0, "block-A"))),
+                round_change("v2", 2, Some(qc_for(VotePhase::Prevote, 0, "block-B"))),
+                round_change("v3", 2, None),
+            ] };
+        assert_eq!(engine.advance_round(&certificate, &RoundChangeTestVerifier, &BftTestVerifier),
+            Err(ConsensusError::ConflictingValidRoundCertificates));
+        assert_eq!(engine.round(), 0);
+    }
+
     #[test]
     fn proposer_selection_is_deterministic_for_committed_context() {
         let set = validators();
