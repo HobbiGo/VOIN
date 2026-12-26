@@ -8,6 +8,9 @@ use crate::{canonical, StateError, StateMachine, StateTransition, Transaction};
 use k256::ecdsa::{signature::Verifier as _, Signature as EcdsaSignature, VerifyingKey as EcdsaVerifyingKey};
 use ml_dsa::{signature::Verifier as _, KeyInit, MlDsa65, Signature as MlDsaSignature, VerifyingKey as MlDsaVerifyingKey};
 use thiserror::Error;
+use serde::Deserialize;
+
+pub const MAX_NETWORK_TRANSACTION_JSON_BYTES: usize = 64 * 1024;
 
 pub const SIGNING_VERSION_V1: u16 = 1;
 pub const MAX_PUBLIC_KEY_BYTES: usize = 4096;
@@ -70,6 +73,78 @@ pub enum SignatureError {
     InvalidMigration,
     #[error("wallet has already been migrated")]
     AlreadyMigrated,
+    #[error("network transaction JSON exceeds the protocol input limit")]
+    NetworkPayloadTooLarge,
+    #[error("network transaction JSON has an invalid or unsupported shape")]
+    InvalidNetworkPayload,
+    #[error("network transaction signature contains invalid hexadecimal data")]
+    InvalidNetworkHex,
+}
+
+/// Strict JSON boundary for untrusted network/RPC signed-transaction submissions.
+/// The JSON envelope is transport only; signature verification still uses the
+/// canonical binary transaction signing bytes below.
+pub fn parse_network_signed_transaction_json(
+    input: &str,
+) -> Result<SignedTransaction, SignatureError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct NetworkSignatureEntry {
+        version: u16,
+        algorithm: String,
+        public_key: String,
+        signature: String,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct NetworkSignedTransaction {
+        transaction: crate::NetworkTransactionInput,
+        signatures: Vec<NetworkSignatureEntry>,
+    }
+
+    if input.len() > MAX_NETWORK_TRANSACTION_JSON_BYTES {
+        return Err(SignatureError::NetworkPayloadTooLarge);
+    }
+    let parsed: NetworkSignedTransaction =
+        serde_json::from_str(input).map_err(|_| SignatureError::InvalidNetworkPayload)?;
+    if parsed.signatures.is_empty() || parsed.signatures.len() > 2 {
+        return Err(SignatureError::SignatureSet);
+    }
+
+    let transaction = Transaction {
+        chain_id: parsed.transaction.chain_id,
+        sender: parsed.transaction.sender,
+        recipient: parsed.transaction.recipient,
+        amount: parsed.transaction.amount,
+        fee: parsed.transaction.fee,
+        nonce: parsed.transaction.nonce,
+        data: parsed.transaction.data,
+    };
+
+    let mut signatures = Vec::with_capacity(parsed.signatures.len());
+    for entry in parsed.signatures {
+        let algorithm = match entry.algorithm.as_str() {
+            "ecdsa_secp256k1_sha256_v1" => SignatureAlgorithm::EcdsaSecp256k1Sha256V1,
+            "ml_dsa_65_fips204_v1" => SignatureAlgorithm::MlDsa65Fips204V1,
+            _ => return Err(SignatureError::InvalidNetworkPayload),
+        };
+        let public_key = hex::decode(entry.public_key)
+            .map_err(|_| SignatureError::InvalidNetworkHex)?;
+        let signature = hex::decode(entry.signature)
+            .map_err(|_| SignatureError::InvalidNetworkHex)?;
+        if public_key.len() > MAX_PUBLIC_KEY_BYTES || signature.len() > MAX_SIGNATURE_BYTES {
+            return Err(SignatureError::Oversized);
+        }
+        signatures.push(SignatureEntry {
+            version: entry.version,
+            algorithm,
+            public_key,
+            signature,
+        });
+    }
+
+    Ok(SignedTransaction { transaction, signatures })
 }
 
 pub fn transaction_signing_bytes(tx: &Transaction) -> Result<Vec<u8>, SignatureError> {
@@ -271,6 +346,49 @@ mod tests {
             version: 1, algorithm: SignatureAlgorithm::EcdsaSecp256k1Sha256V1,
             public_key: pk.clone(), signature: sig.to_bytes().to_vec(),
         }] }, pk)
+    }
+
+    #[test]
+    fn strict_network_signed_transaction_parser_decodes_and_verifies() {
+        let (signed, public_key) = signed_ecdsa();
+        let signature = &signed.signatures[0];
+        let payload = serde_json::json!({
+            "transaction": {
+                "chain_id": signed.transaction.chain_id,
+                "sender": signed.transaction.sender,
+                "recipient": signed.transaction.recipient,
+                "amount": signed.transaction.amount,
+                "fee": signed.transaction.fee,
+                "nonce": signed.transaction.nonce,
+                "data": signed.transaction.data,
+            },
+            "signatures": [{
+                "version": 1,
+                "algorithm": "ecdsa_secp256k1_sha256_v1",
+                "public_key": hex::encode(&signature.public_key),
+                "signature": hex::encode(&signature.signature),
+            }]
+        }).to_string();
+        let decoded = parse_network_signed_transaction_json(&payload).unwrap();
+        assert_eq!(decoded, signed);
+        verify_signed_transaction(
+            &decoded,
+            &AccountSignaturePolicy::LegacyEcdsa { public_key },
+            71,
+        ).unwrap();
+    }
+
+    #[test]
+    fn strict_network_signed_transaction_parser_rejects_unknown_fields_and_oversize() {
+        let unknown = r#"{"transaction":{"chain_id":71,"sender":"a","recipient":"b","amount":1,"fee":0,"nonce":1,"data":{}},"signatures":[],"extra":1}"#;
+        assert_eq!(
+            parse_network_signed_transaction_json(unknown),
+            Err(SignatureError::InvalidNetworkPayload)
+        );
+        assert_eq!(
+            parse_network_signed_transaction_json(&" ".repeat(MAX_NETWORK_TRANSACTION_JSON_BYTES + 1)),
+            Err(SignatureError::NetworkPayloadTooLarge)
+        );
     }
 
     #[test]
