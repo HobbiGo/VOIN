@@ -18,6 +18,21 @@ VOIN is designed as **one integrated ecosystem with technically independent modu
 - **Quantum-Resistant Security:** cryptographic agility and a staged post-quantum migration path, including ML-DSA evaluation.
 - **Multi-Chain:** isolated adapters and independently reviewed interoperability with external networks.
 
+
+- **VOIN Adaptive Cryptography:** version- and policy-aware selection of approved cryptographic suites, with downgrade resistance.
+- **VOIN Proof Framework:** a modular framework for registering, describing, verifying, and evolving supported proof systems, including ZK proofs.
+- **VOIN Hybrid Identity:** identity and authorization across multiple approved signature methods, including classical and post-quantum suites.
+- **VOIN Secure Migration:** verifiable migration of accounts, keys, and wallet identities with proof of control, explicit consent, recovery, and replay/downgrade protection.
+- **VOIN Verifiable Compute:** task-specific verification that off-chain computation follows a declared specification; a signed receipt alone is not proof of correctness.
+
+These five capabilities are approved architectural directions, not claims of implemented features. VOIN may create original protocols, orchestration, registries, APIs, and verification systems at these higher layers. Foundational signature and proof primitives must use well-reviewed standards and implementations unless a new primitive has undergone substantial independent cryptographic research and review.
+
+### Future application potential
+
+VOIN is intended to be extensible as a trust, identity, settlement, and verification foundation for future applications such as digital identity, AI services, real-time communication, immersive/AR/VR experiences, digital presence or holographic-style telepresence, connected devices, and verifiable digital services. These are potential application domains, not committed product launches or capabilities delivered by the blockchain itself.
+
+Real-time audio/video and immersive media must run on purpose-built media, networking, edge-compute, and device infrastructure. VOIN can provide supporting services such as identity, permissions and consent, session credentials, payments, ownership/rights records, audit commitments, and verification of selected off-chain computation. High-volume media streams must not be placed on Layer-1 or made dependent on block finality.
+
 These domains share protocol governance and developer standards, but retain separate processes,
 permissions, release cycles, and trust boundaries. AI providers, bridge relayers, gateways,
 wallets, and indexers must never bypass or control Layer-1 consensus.
