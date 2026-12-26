@@ -91,6 +91,30 @@ impl PersistentBftRuntime {
     pub fn ledger(&self) -> &NodeLedger { &self.ledger }
     pub fn safety(&self) -> &PersistentSafetyStore { &self.safety }
 
+    /// Validate a proposal and publish only the engine's next in-memory step.
+    /// The corresponding vote must still pass through sign_vote(), which
+    /// persists anti-equivocation intent before invoking the key provider.
+    pub fn decide_prevote<P, B, V>(
+        &mut self,
+        proposal: Option<&voin_consensus::BftProposal>,
+        parent_hash: &str,
+        proposal_verifier: &P,
+        block_verifier: &B,
+        vote_verifier: &V,
+    ) -> Result<BftRoundAction, PersistentBftError>
+    where
+        P: voin_consensus::BftProposalVerifier,
+        B: voin_consensus::ProposalBlockVerifier,
+        V: BftVoteVerifier,
+    {
+        let mut candidate = self.engine.clone();
+        let action = candidate.decide_prevote(
+            proposal, parent_hash, proposal_verifier, block_verifier, vote_verifier,
+        )?;
+        self.engine = candidate;
+        Ok(action)
+    }
+
     /// Persist exact vote intent before invoking the signer. The safety store
     /// rejects phase/round conflicts and requires a lock for non-nil precommit.
     pub fn sign_vote<E, F>(
@@ -173,6 +197,23 @@ impl PersistentBftRuntime {
         self.safety.advance_round_after_verified_certificate(
             certificate.height, certificate.target_round, &round_change_digest,
         )?;
+        self.engine = candidate;
+        Ok(action)
+    }
+
+    /// Persist a verified nil-precommit QC and move the engine to its
+    /// round-change waiting step. A nil QC never advances block height.
+    pub fn record_nil_precommit_qc<V: BftVoteVerifier>(
+        &mut self,
+        qc: QuorumCertificate,
+        verifier: &V,
+    ) -> Result<BftRoundAction, PersistentBftError> {
+        if qc.phase != VotePhase::Precommit || !qc.block_hash.is_empty() {
+            return Err(PersistentBftError::ExpectedNilPrecommitQc);
+        }
+        let mut candidate = self.engine.clone();
+        let action = candidate.record_precommit_qc(qc.clone(), verifier)?;
+        self.evidence.record_verified_nil_precommit_qc(qc)?;
         self.engine = candidate;
         Ok(action)
     }
@@ -277,6 +318,8 @@ pub enum PersistentBftError {
     UnrecoverableHeightGap,
     #[error("vote requested in an incompatible BFT engine step")]
     WrongEngineStep,
+    #[error("expected a nil precommit quorum certificate")]
+    ExpectedNilPrecommitQc,
     #[error("signer returned an empty signature")]
     EmptySignature,
     #[error("signer failed: {0}")]

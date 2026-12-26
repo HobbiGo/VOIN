@@ -19,8 +19,8 @@ The repository currently contains:
 - Development multi-node recovery and network-schedule tests.
 
 The following are still blockers to a real persistent testnet:
-- No production-ready validator executable or supervised process lifecycle.
-- No reviewed socket transport implementing TLS 1.3 or Noise with real exporter/channel binding.
+- The validator daemon and four-process transport harness exist, but the BFT consensus service is still disabled; process supervision/restart policy and production vote signing are not complete.
+- Mutual-TLS transport and certificate-to-validator pinning are integrated with the daemon. Consensus frame processing, application-level signed transcript, persistent replay counters, peer lifecycle/backoff policy, rate limiting, and independent transport review remain open.
 - No production handshake, proposal, vote, QC, and round-change signing/verification implementation using frozen canonical bytes.
 - RFC 0001 D1-D9 and RFC 0002 are drafts; canonical signing/wire encodings and complete BFT protocol decisions are not frozen.
 - P2P replay sequence state, peer membership lifecycle, reconnect/backoff, rate limiting, bounded queues, sync protocol, and DoS controls are not integrated into a persistent network service.
@@ -57,6 +57,13 @@ Use persistent Linux hosts or a container/orchestrator environment that supports
 A process restart must never erase or regenerate validator identity, safety state, evidence, or replay protection.
 
 ## 5. Required configuration contract
+
+A Rust host executable now supports `voin-validator --check-config <validator.toml>` and `voin-validator --serve <validator.toml>`. Serve mode validates strict TOML, checks the local certificate pin, opens and holds exclusive durable safety/evidence/ledger stores, accepts mutual-TLS peer connections, authenticates remote certificate fingerprints against the active validator set, and checks the peer hello's TLS exporter binding. Consensus vote processing and signing remain explicitly disabled.
+
+A mutual-TLS transport library is present in `voin-node::transport`. The current daemon now maps the authenticated TLS leaf certificate DER SHA-256 fingerprint to exactly one active validator ID from the configured validator set, verifies the remote peer hello against the TLS exporter channel binding and chain/protocol context, and maintains a deterministic four-node full mesh. Each validator configuration pins all four certificate fingerprints and lists the other three peer endpoints. This is transport-level identity authentication anchored in mTLS certificate possession; it is not yet a separate VOIN application-signature transcript.
+
+Example configuration: `deploy/devnet/validator-1.example.toml`. For a disposable local four-process mesh, run `scripts/devnet/generate-four-validator-configs.sh`, build `cargo build -p voin-node --bin voin-validator`, then run `scripts/devnet/run-four-validator-processes.sh`. The scripts generate short-lived local test certificates and start four independent OS processes with separate data directories. Never reuse generated keys outside the isolated development environment.
+
 
 The future validator executable must validate a versioned configuration at startup. The configuration contract must include:
 - chain ID and protocol version;

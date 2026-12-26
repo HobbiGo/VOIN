@@ -14,10 +14,21 @@ pub mod block_store;
 pub mod consensus_safety;
 pub mod consensus_evidence;
 pub mod consensus_runtime;
+pub mod consensus_driver;
+pub mod round_change_intent;
+pub mod peer_supervision;
+pub mod peer_replay;
+pub mod health;
 pub mod p2p;
 pub mod ledger;
 pub mod rpc;
 pub mod snapshot_store;
+pub mod transport;
+pub mod validator_daemon;
+pub mod validator_config;
+pub mod validator_keys;
+pub mod software_key_store;
+pub mod external_signer;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {

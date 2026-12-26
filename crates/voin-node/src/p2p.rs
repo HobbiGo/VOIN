@@ -148,6 +148,31 @@ pub struct AuthenticatedPeerSession {
 }
 
 impl AuthenticatedPeerSession {
+    /// Create a session only after the embedding transport has authenticated
+    /// the peer certificate and mapped it to an active validator identity.
+    pub fn from_authenticated_transport(
+        chain_id: u64,
+        peer_id: impl Into<String>,
+    ) -> Result<Self, P2pError> {
+        let peer_id = peer_id.into();
+        if peer_id.trim().is_empty() {
+            return Err(P2pError::InvalidPeerIdentity);
+        }
+        Self::from_authenticated_transport_with_sequence(chain_id, peer_id, 0)
+    }
+
+    pub fn from_authenticated_transport_with_sequence(
+        chain_id: u64,
+        peer_id: impl Into<String>,
+        last_sequence: u64,
+    ) -> Result<Self, P2pError> {
+        let peer_id = peer_id.into();
+        if peer_id.trim().is_empty() {
+            return Err(P2pError::InvalidPeerIdentity);
+        }
+        Ok(Self { chain_id, peer_id, last_sequence })
+    }
+
     pub fn peer_id(&self) -> &str { &self.peer_id }
     pub fn last_sequence(&self) -> u64 { self.last_sequence }
 
@@ -164,8 +189,9 @@ impl AuthenticatedPeerSession {
             return Err(P2pError::WrongChain);
         }
         if frame.sender_id != self.peer_id { return Err(P2pError::PeerIdentityMismatch); }
-        let expected = self.last_sequence.checked_add(1).ok_or(P2pError::SequenceOverflow)?;
-        if frame.sequence != expected { return Err(P2pError::OutOfOrderOrReplayedFrame); }
+        if frame.sequence <= self.last_sequence {
+            return Err(P2pError::OutOfOrderOrReplayedFrame);
+        }
         validate_consensus_message(&frame.message, context, validators, verifiers)?;
         self.last_sequence = frame.sequence;
         Ok(frame)
@@ -360,17 +386,19 @@ mod tests {
         s.receive_frame(&bytes, &context(), &validators(), &verifiers()).unwrap();
         assert!(matches!(s.receive_frame(&bytes, &context(), &validators(), &verifiers()),
             Err(P2pError::OutOfOrderOrReplayedFrame)));
+        // A sender may have durably reserved an outbound sequence before a
+        // failed socket write. A higher inbound sequence is therefore valid.
         let mut skipped = frame.clone(); skipped.sequence = 3;
-        assert!(matches!(s.receive_frame(&encode_frame(&skipped).unwrap(), &context(), &validators(), &verifiers()),
-            Err(P2pError::OutOfOrderOrReplayedFrame)));
-        let mut wrong = frame.clone(); wrong.sequence = 2; wrong.sender_id = "v4".into();
+        s.receive_frame(&encode_frame(&skipped).unwrap(), &context(), &validators(), &verifiers()).unwrap();
+        assert_eq!(s.last_sequence(), 3);
+        let mut wrong = frame.clone(); wrong.sequence = 4; wrong.sender_id = "v4".into();
         assert!(matches!(s.receive_frame(&encode_frame(&wrong).unwrap(), &context(), &validators(), &verifiers()),
             Err(P2pError::PeerIdentityMismatch)));
-        let mut invalid = frame; invalid.sequence = 2;
+        let mut invalid = frame; invalid.sequence = 4;
         if let ConsensusWireMessage::Vote(v) = &mut invalid.message { v.signature = b"bad".to_vec(); }
         assert!(matches!(s.receive_frame(&encode_frame(&invalid).unwrap(), &context(), &validators(), &verifiers()),
             Err(P2pError::InvalidConsensusSignature)));
-        assert_eq!(s.last_sequence(), 1);
+        assert_eq!(s.last_sequence(), 3);
     }
 
     #[test]
@@ -522,5 +550,22 @@ mod byzantine_network_simulation {
             accumulator.record_vote(vote, &AcceptVotes),
             Err(voin_consensus::ConsensusError::DuplicateOrEquivocatingVote)
         ));
+
+        // A sender may have durably reserved a sequence before a failed
+        // connection write. A later strictly increasing sequence is valid;
+        // duplicates and regressions remain rejected.
+        let reconnect_frame = ConsensusWireFrame {
+            protocol_version: P2P_PROTOCOL_VERSION, chain_id: 71,
+            sender_id: "v4".into(), sequence: 5,
+            message: ConsensusWireMessage::Vote(BftVote {
+                chain_id: 71, height: 1, round: 0, phase: VotePhase::Prevote,
+                validator_set_hash: "set-A".into(), validator_id: "v4".into(),
+                block_hash: "block-honest".into(), signature: b"vote-ok".to_vec(),
+            }),
+        };
+        sessions[3].receive_frame(
+            &encode_frame(&reconnect_frame).unwrap(), &context, &validators, &verifiers,
+        ).unwrap();
+        assert_eq!(sessions[3].last_sequence(), 5);
     }
 }

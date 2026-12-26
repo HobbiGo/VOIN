@@ -1,0 +1,60 @@
+# Validator host configuration v1 (isolated development network only)
+# Copy this file per validator and change validator_id, listen_addr, data_dir,
+# and the node-specific TLS certificate/private-key paths.
+# Do not commit real private keys or production secrets.
+
+config_version = 1
+chain_id = 71001
+protocol_version = 1
+validator_id = "validator-1"
+validator_set_hash = "devnet-validator-set-v1"
+listen_addr = "0.0.0.0:9711"
+data_dir = "/var/lib/voin/validator-1"
+genesis_hash = "0000000000000000000000000000000000000000000000000000000000000000"
+genesis_timestamp_ms = 1
+fee_per_transaction = 1
+max_supply = 1000000000
+
+[[initial_balances]]
+account = "genesis-treasury"
+amount = 1000000000
+
+[[validators]]
+id = "validator-1"
+voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000001"
+
+[[validators]]
+id = "validator-2"
+voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000002"
+
+[[validators]]
+id = "validator-3"
+voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000003"
+
+[[validators]]
+id = "validator-4"
+voting_power = 1
+tls_cert_sha256 = "0000000000000000000000000000000000000000000000000000000000000004"
+
+[[peers]]
+validator_id = "validator-2"
+address = "127.0.0.1:9712"
+server_name = "validator-2"
+
+[[peers]]
+validator_id = "validator-3"
+address = "127.0.0.1:9713"
+server_name = "validator-3"
+
+[[peers]]
+validator_id = "validator-4"
+address = "127.0.0.1:9714"
+server_name = "validator-4"
+
+[tls]
+certificate_chain = "/etc/voin/pki/validator-1.crt"
+private_key = "/etc/voin/pki/validator-1.key"
+trusted_peer_ca = "/etc/voin/pki/devnet-ca.crt"

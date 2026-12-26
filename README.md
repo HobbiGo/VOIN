@@ -207,3 +207,10 @@ node-local storage.
 - [Working file classification register](docs/audit/FILE_CLASSIFICATION_REGISTER.md)
 - [Prioritized remediation backlog](docs/audit/REMEDIATION_BACKLOG.md)
 - [Branch divergence review — 2026-12-26](docs/audit/BRANCH_DIVERGENCE_REVIEW_2026-12-26.md)
+
+
+## Latest implementation progress
+
+- [Authenticated four-process validator mesh — 2026-12-26](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_10.md)
+
+- [Persistent BFT coordinator and consensus daemon integration — 2026-12-26](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_11.md)

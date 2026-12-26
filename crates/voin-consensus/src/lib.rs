@@ -2,6 +2,8 @@
 //! This is a protocol building block, not a complete production BFT protocol.
 //! Callers must provide audited signature verification before votes are accepted.
 
+pub mod signing;
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;

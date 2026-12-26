@@ -30,6 +30,7 @@ pub enum ConsensusEvidence {
     PrevoteQc(QuorumCertificate),
     RoundChange(RoundChangeCertificate),
     CommitQc(QuorumCertificate),
+    NilPrecommitQc(QuorumCertificate),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +106,16 @@ impl ConsensusEvidenceStore {
         &mut self, certificate: RoundChangeCertificate,
     ) -> Result<String, EvidenceStoreError> {
         self.insert(ConsensusEvidence::RoundChange(certificate))
+    }
+
+    /// Store a verified nil-precommit QC that triggers a round-change request.
+    pub fn record_verified_nil_precommit_qc(
+        &mut self, qc: QuorumCertificate,
+    ) -> Result<String, EvidenceStoreError> {
+        if qc.phase != VotePhase::Precommit || !qc.block_hash.is_empty() {
+            return Err(EvidenceStoreError::WrongCertificateKind);
+        }
+        self.insert(ConsensusEvidence::NilPrecommitQc(qc))
     }
 
     /// Store a previously verified non-nil precommit QC before advancing the
@@ -201,7 +212,7 @@ impl ConsensusEvidenceStore {
 fn canonical_evidence(evidence: &ConsensusEvidence) -> Result<Vec<u8>, EvidenceStoreError> {
     let mut normalized = evidence.clone();
     match &mut normalized {
-        ConsensusEvidence::PrevoteQc(qc) | ConsensusEvidence::CommitQc(qc) => {
+        ConsensusEvidence::PrevoteQc(qc) | ConsensusEvidence::CommitQc(qc) | ConsensusEvidence::NilPrecommitQc(qc) => {
             qc.votes.sort_by(|a, b| a.validator_id.cmp(&b.validator_id));
         }
         ConsensusEvidence::RoundChange(certificate) => {
@@ -261,6 +272,9 @@ fn validate_payload(payload: &EvidencePayload) -> Result<(), EvidenceStoreError>
                 return Err(EvidenceStoreError::InvalidEvidenceRecord),
             ConsensusEvidence::CommitQc(qc)
                 if qc.chain_id != payload.chain_id || qc.phase != VotePhase::Precommit || qc.block_hash.is_empty() =>
+                return Err(EvidenceStoreError::InvalidEvidenceRecord),
+            ConsensusEvidence::NilPrecommitQc(qc)
+                if qc.chain_id != payload.chain_id || qc.phase != VotePhase::Precommit || !qc.block_hash.is_empty() =>
                 return Err(EvidenceStoreError::InvalidEvidenceRecord),
             ConsensusEvidence::RoundChange(certificate)
                 if certificate.chain_id != payload.chain_id =>

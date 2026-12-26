@@ -9,6 +9,8 @@ on:
       - "rust-toolchain.toml"
       - "crates/**"
       - "tests/**"
+      - "scripts/devnet/**"
+      - "deploy/devnet/**"
       - "docs/**"
       - "README.md"
       - ".github/workflows/rust-l1.yml"
@@ -51,3 +53,15 @@ jobs:
           fi
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Build validator daemon and verify four-process mTLS mesh
+        shell: bash
+        run: |
+          cargo build -p voin-node --bin voin-validator
+          bash scripts/devnet/generate-four-validator-configs.sh /tmp/voin-four-validator-devnet
+          bash scripts/devnet/run-four-validator-processes.sh target/debug/voin-validator /tmp/voin-four-validator-devnet
+      - name: Build and run four-process BFT consensus devnet
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          cargo build -p voin-node --bin voin-dev-validator
+          bash scripts/devnet/run-four-validator-consensus.sh target/debug/voin-dev-validator /tmp/voin-four-validator-devnet
