@@ -38,6 +38,12 @@ struct PeerHello {
     channel_binding: [u8; 32],
 }
 
+#[derive(Clone)]
+struct ConsensusBroadcast {
+    message: crate::p2p::ConsensusWireMessage,
+    exclude_peer_id: Option<String>,
+}
+
 pub struct ValidatorDaemon;
 
 impl ValidatorDaemon {
@@ -80,7 +86,7 @@ impl ValidatorDaemon {
         ).await?);
         let local_addr = server.local_addr()?;
         let config = Arc::new(config);
-        let (broadcast_tx, _) = broadcast::channel::<crate::p2p::ConsensusWireMessage>(1024);
+        let (broadcast_tx, _) = broadcast::channel::<ConsensusBroadcast>(1024);
         if let Some((block_hash, block_data)) = initial_proposal {
             let proposal_driver = Arc::clone(&driver);
             let proposal_tx = broadcast_tx.clone();
@@ -94,7 +100,10 @@ impl ValidatorDaemon {
                 match messages {
                     Ok(messages) => {
                         for message in messages {
-                            let _ = proposal_tx.send(message);
+                            let _ = proposal_tx.send(ConsensusBroadcast {
+                                message,
+                                exclude_peer_id: None,
+                            });
                         }
                         println!("devnet_initial_proposal_submitted");
                     }
@@ -315,8 +324,8 @@ async fn serve_consensus_peer<K, B, C>(
     peer_id: &str,
     config: &ValidatorRuntimeConfig,
     driver: Arc<Mutex<PersistentConsensusDriver<K, B, C>>>,
-    broadcast_tx: broadcast::Sender<crate::p2p::ConsensusWireMessage>,
-    mut broadcast_rx: broadcast::Receiver<crate::p2p::ConsensusWireMessage>,
+    broadcast_tx: broadcast::Sender<ConsensusBroadcast>,
+    mut broadcast_rx: broadcast::Receiver<ConsensusBroadcast>,
     health: Arc<ValidatorHealth>,
 ) -> Result<(), ValidatorDaemonError>
 where
@@ -362,18 +371,26 @@ where
                     println!("consensus_commit validator_id={} height={} block_hash={} state_root={}",
                         config.validator_id, height, block_hash, state_root);
                 }
-                for message in outgoing { let _ = broadcast_tx.send(message); }
+                for message in outgoing {
+                    let _ = broadcast_tx.send(ConsensusBroadcast {
+                        message,
+                        exclude_peer_id: Some(peer_id.to_owned()),
+                    });
+                }
             }
             event = broadcast_rx.recv() => {
                 match event {
-                    Ok(message) => {
+                    Ok(event) => {
+                        if event.exclude_peer_id.as_deref() == Some(peer_id) {
+                            continue;
+                        }
                         let outbound_sequence = replay.reserve_outbound(peer_id)?;
                         let frame = ConsensusWireFrame {
                             protocol_version: P2P_PROTOCOL_VERSION,
                             chain_id: config.chain_id,
                             sender_id: config.validator_id.clone(),
                             sequence: outbound_sequence,
-                            message,
+                            message: event.message,
                         };
                         write_bounded_frame(&mut writer, &encode_frame(&frame)?).await?;
                         health.record_outbound();
