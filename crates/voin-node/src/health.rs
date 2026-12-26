@@ -29,7 +29,7 @@ impl ValidatorHealth {
     pub fn record_peer_auth_failure(&self) { self.peer_auth_failures.fetch_add(1, Ordering::Relaxed); }
     pub fn peer_connected(&self) { self.active_peers.fetch_add(1, Ordering::Relaxed); }
     pub fn peer_disconnected(&self) {
-        let _ = self.active_peers.fetch_update(Ordering::Relaxed, Ordering::Relaxed,
+        let _ = self.active_peers.try_update(Ordering::Relaxed, Ordering::Relaxed,
             |value| Some(value.saturating_sub(1)));
     }
 
