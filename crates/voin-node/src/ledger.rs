@@ -1,23 +1,26 @@
-//! Coordinates deterministic state execution with the append-only block log.
+//! Coordinates deterministic state execution with the append-only block log
+//! and optional chain-bound disk checkpoints.
 //!
-//! A candidate state is executed on a clone and checked against the block's
-//! state root before the block is persisted. On startup, every stored block is
-//! re-executed from genesis and its state root is checked again. This provides
-//! deterministic replay, not a production-grade database or crash-atomic
-//! multi-file state store.
+//! A checkpoint is accepted only when its height, block hash and state root
+//! match the already validated block history. Blocks after the checkpoint are
+//! replayed. The full block log is retained; compaction and bounded replay are
+//! deliberately not claimed by this implementation.
 
-use std::path::Path;
+use std::{collections::BTreeMap, path::{Path, PathBuf}};
 
 use thiserror::Error;
 use voin_core::signature::{apply_authenticated_block, AccountSignaturePolicy, AuthenticatedExecutionError, SignedTransaction};
 use voin_core::{Block, ExecutionConfig, StateError, StateMachine};
-use std::collections::BTreeMap;
 
-use crate::block_store::{BlockStore, BlockStoreError};
+use crate::{
+    block_store::{BlockStore, BlockStoreError},
+    snapshot_store::{DiskSnapshotError, DiskSnapshotStore},
+};
 
 pub struct NodeLedger {
     blocks: BlockStore,
     state: StateMachine,
+    snapshots: DiskSnapshotStore,
 }
 
 impl NodeLedger {
@@ -28,13 +31,47 @@ impl NodeLedger {
         genesis_hash: impl Into<String>,
         genesis_timestamp_ms: u64,
     ) -> Result<Self, NodeLedgerError> {
-        let chain = execution.chain.clone();
-        let mut state = StateMachine::from_genesis(execution, allocations)?;
-        let blocks = BlockStore::open(path, chain, genesis_hash, genesis_timestamp_ms)?;
-        for block in blocks.blocks() {
+        let path = path.as_ref().to_path_buf();
+        let genesis_hash = genesis_hash.into();
+        let mut state = StateMachine::from_genesis(execution.clone(), allocations)?;
+        let blocks = BlockStore::open(&path, execution.chain.clone(), genesis_hash.clone(), genesis_timestamp_ms)?;
+        let snapshots = DiskSnapshotStore::new(snapshot_path(&path));
+
+        let mut replay_from = 0usize;
+        if let Some((height, snapshot_hash, snapshot_state)) = snapshots.load()? {
+            if height > blocks.height() {
+                return Err(NodeLedgerError::SnapshotAheadOfBlockLog);
+            }
+
+            let expected_hash = if height == 0 {
+                genesis_hash.clone()
+            } else {
+                let block = blocks.blocks().get(height as usize - 1)
+                    .ok_or(NodeLedgerError::SnapshotAheadOfBlockLog)?;
+                block.hash().map_err(BlockStoreError::Protocol)?
+            };
+            if snapshot_hash != expected_hash {
+                return Err(NodeLedgerError::SnapshotBlockHashMismatch);
+            }
+
+            let expected_root = if height == 0 {
+                state.state_root()
+            } else {
+                blocks.blocks()[height as usize - 1].header.state_root.clone()
+            };
+            if snapshot_state.state_root != expected_root {
+                return Err(NodeLedgerError::SnapshotStateRootMismatch);
+            }
+
+            state = StateMachine::from_snapshot(execution.clone(), snapshot_state)?;
+            replay_from = height as usize;
+        }
+
+        for block in blocks.blocks().iter().skip(replay_from) {
             state.apply_block(&block.transactions, Some(&block.header.state_root))?;
         }
-        Ok(Self { blocks, state })
+
+        Ok(Self { blocks, state, snapshots })
     }
 
     /// Development-only unsigned append path. Network-facing paths must use append_authenticated_block.
@@ -65,10 +102,22 @@ impl NodeLedger {
         Ok(hash)
     }
 
+    /// Persists a checkpoint for the current committed tip. It does not compact
+    /// the block log; older history remains available for audit and recovery.
+    pub fn checkpoint(&self) -> Result<(), NodeLedgerError> {
+        self.snapshots.save(self.height(), self.last_hash(), self.state.to_snapshot())?;
+        Ok(())
+    }
+
+    pub fn snapshot_path(&self) -> &Path { self.snapshots.path() }
     pub fn state(&self) -> &StateMachine { &self.state }
     pub fn height(&self) -> u64 { self.blocks.height() }
     pub fn last_hash(&self) -> &str { self.blocks.last_hash() }
     pub fn blocks(&self) -> &[Block] { self.blocks.blocks() }
+}
+
+fn snapshot_path(block_path: &Path) -> PathBuf {
+    block_path.with_extension("snapshot.json")
 }
 
 #[derive(Debug, Error)]
@@ -77,20 +126,27 @@ pub enum NodeLedgerError {
     BlockStore(#[from] BlockStoreError),
     #[error("state execution error: {0}")]
     State(#[from] StateError),
+    #[error("snapshot storage error: {0}")]
+    Snapshot(#[from] DiskSnapshotError),
     #[error("authenticated execution failed: {0}")]
     Authenticated(#[from] AuthenticatedExecutionError),
     #[error("signed transaction list does not exactly match block transactions")]
     SignatureTransactionMismatch,
+    #[error("snapshot height is beyond the validated block log")]
+    SnapshotAheadOfBlockLog,
+    #[error("snapshot block hash does not match the validated block at its height")]
+    SnapshotBlockHashMismatch,
+    #[error("snapshot state root does not match the block header at its height")]
+    SnapshotStateRootMismatch,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::{collections::BTreeMap, time::{SystemTime, UNIX_EPOCH}};
     use voin_core::{BlockHeader, ChainConfig, Transaction, PROTOCOL_VERSION};
 
-    fn path() -> std::path::PathBuf {
+    fn path() -> PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         std::env::temp_dir().join(format!("voin-node-ledger-{}-{nonce}.jsonl", std::process::id()))
     }
@@ -133,7 +189,51 @@ mod tests {
             assert_eq!(ledger.state().account("bob").balance, 35);
             assert_eq!(ledger.state().state_root(), transition.state_root);
         }
-        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(snapshot_path(&path));
+    }
+
+    #[test]
+    fn checkpoint_restores_state_and_replays_only_later_blocks() {
+        let path = path();
+        let genesis_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+        let genesis = StateMachine::from_genesis(execution(), allocations()).unwrap();
+        let mut expected = genesis;
+        let transition = expected.apply_block(&[transfer()], None).unwrap();
+        let candidate = block(genesis_hash, &transition.state_root);
+        let expected_hash = candidate.hash().unwrap();
+        {
+            let mut ledger = NodeLedger::open(&path, execution(), allocations(), genesis_hash, 1).unwrap();
+            ledger.append_block(candidate).unwrap();
+            ledger.checkpoint().unwrap();
+        }
+        {
+            let ledger = NodeLedger::open(&path, execution(), allocations(), genesis_hash, 1).unwrap();
+            assert_eq!(ledger.height(), 1);
+            assert_eq!(ledger.last_hash(), expected_hash);
+            assert_eq!(ledger.state().state_root(), transition.state_root);
+        }
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(snapshot_path(&path));
+    }
+
+    #[test]
+    fn snapshot_from_another_block_history_is_rejected() {
+        let path = path();
+        let genesis_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+        {
+            let ledger = NodeLedger::open(&path, execution(), allocations(), genesis_hash, 1).unwrap();
+            let mut foreign = StateMachine::from_genesis(execution(), vec![("alice".into(), 90), ("bob".into(), 20)]).unwrap();
+            let snapshot = foreign.to_snapshot();
+            DiskSnapshotStore::new(snapshot_path(&path)).save(0, genesis_hash, snapshot).unwrap();
+            assert_ne!(ledger.state().state_root(), foreign.state_root());
+        }
+        assert!(matches!(
+            NodeLedger::open(&path, execution(), allocations(), genesis_hash, 1),
+            Err(NodeLedgerError::SnapshotStateRootMismatch)
+        ));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(snapshot_path(&path));
     }
 
     #[test]
