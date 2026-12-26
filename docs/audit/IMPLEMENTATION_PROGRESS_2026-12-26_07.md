@@ -18,8 +18,11 @@ Continue the Rust Layer-1 consensus work after adding set-bound BFT vote and quo
 - This function alone does not implement proposal validation, prevote/precommit state transitions, valid-round proofs, round-change, timeouts, commit processing, or network transport.
 
 ## CI evidence
-- CI for this increment was triggered after the code and dependency updates. At report creation, Rust L1, VOIN Automated Tests, and Solidity CI were still running; no pass claim is made here.
-- The Vercel status check may fail independently due to the previously observed Vercel build-rate limit; it is not evidence of Rust consensus correctness.
+- GitHub Actions for code commit 008421177422056f4da089ceebcabeab7f0a7021 completed successfully:
+  - VOIN Rust L1 — success (run 51917978070; includes formatting, Clippy with warnings denied, and workspace tests).
+  - VOIN Automated Tests — success (run 51917978140).
+  - VOIN Solidity CI — success (run 51917978099).
+- A separate Vercel status check reported failure with a build-rate-limit message. This is an external preview/deployment limitation, not a Rust L1 CI failure.
 
 ## Next work
 1. Complete a BFT engine state model only after formalizing the valid-round and round-change rules in RFC 0002.
