@@ -484,6 +484,8 @@ pub enum BftRoundStep { Propose, Prevote, Precommit, AwaitingRoundChange, Commit
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BftRoundAction {
+    Prevote(String),
+    PrevoteNil,
     Precommit(String),
     PrecommitNil,
     Commit(String),
@@ -519,6 +521,41 @@ impl BftRoundEngine {
     pub fn locked_block(&self) -> Option<&str> { self.locked.as_ref().map(|(_, hash, _)| hash.as_str()) }
     pub fn valid_round(&self) -> Option<u32> { self.valid_round.as_ref().map(|qc| qc.round) }
     pub fn committed_block(&self) -> Option<&str> { self.committed.as_ref().map(|(hash, _)| hash.as_str()) }
+
+
+    /// Selects a safe prevote after validating any supplied proposal.
+    /// A locked block is retained unless the proposal carries a verified
+    /// prevote QC at a round at least as high as the lock round.
+    pub fn decide_prevote<P: BftProposalVerifier, B: ProposalBlockVerifier, V: BftVoteVerifier>(
+        &mut self, proposal: Option<&BftProposal>, parent_hash: &str,
+        proposal_verifier: &P, block_verifier: &B, vote_verifier: &V,
+    ) -> Result<BftRoundAction, ConsensusError> {
+        if self.step != BftRoundStep::Propose { return Err(ConsensusError::InvalidRoundTransition); }
+        let decision = if let Some(proposal) = proposal {
+            let expected = ProposalContext { chain_id: self.chain_id, height: self.height,
+                round: self.round, validator_set_hash: self.validator_set_hash.clone(),
+                parent_hash: parent_hash.to_owned() };
+            verify_bft_proposal(proposal, &expected, &self.validators,
+                proposal_verifier, block_verifier, vote_verifier)?;
+            match &self.locked {
+                Some((locked_round, locked_hash, _)) if proposal.block_hash != *locked_hash => {
+                    match &proposal.valid_round_certificate {
+                        Some(qc) if qc.round >= *locked_round =>
+                            BftRoundAction::Prevote(proposal.block_hash.clone()),
+                        _ => BftRoundAction::Prevote(locked_hash.clone()),
+                    }
+                }
+                _ => BftRoundAction::Prevote(proposal.block_hash.clone()),
+            }
+        } else {
+            match &self.locked {
+                Some((_, locked_hash, _)) => BftRoundAction::Prevote(locked_hash.clone()),
+                None => BftRoundAction::PrevoteNil,
+            }
+        };
+        self.step = BftRoundStep::Prevote;
+        Ok(decision)
+    }
 
     pub fn enter_prevote(&mut self) -> Result<(), ConsensusError> {
         if self.step != BftRoundStep::Propose { return Err(ConsensusError::InvalidRoundTransition); }
@@ -744,6 +781,61 @@ mod tests {
         RoundChange { chain_id: 71, height: 1, target_round: target,
             validator_set_hash: "set-A".into(), validator_id: id.into(),
             highest_prevote_qc: qc, signature: b"rc-valid".to_vec() }
+    }
+
+
+    #[test]
+    fn prevote_decision_keeps_lock_without_sufficient_valid_round_proof() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        engine.enter_prevote().unwrap();
+        engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
+        let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 1, None), round_change("v2", 1, None), round_change("v3", 1, None),
+            ] };
+        engine.advance_round(&rc, &RoundChangeTestVerifier, &BftTestVerifier).unwrap();
+        let proposer = select_weighted_proposer(&validators(), 71, 1, 1, "set-A", "genesis").unwrap();
+        let proposal = BftProposal { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(),
+            proposer_id: proposer, parent_hash: "genesis".into(), block_hash: "block-B".into(),
+            block_data: b"block-bytes".to_vec(), valid_round_certificate: None, signature: b"proposal-valid".to_vec() };
+        assert_eq!(engine.decide_prevote(Some(&proposal), "genesis", &ProposalTestVerifier,
+            &ProposalTestVerifier, &BftTestVerifier).unwrap(), BftRoundAction::Prevote("block-A".into()));
+    }
+
+    #[test]
+    fn prevote_decision_unlocks_only_with_verified_higher_valid_round() {
+        let mut engine = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        engine.enter_prevote().unwrap();
+        engine.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
+        let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 1, None), round_change("v2", 1, None), round_change("v3", 1, None),
+            ] };
+        engine.advance_round(&rc, &RoundChangeTestVerifier, &BftTestVerifier).unwrap();
+        let qc = qc_for(VotePhase::Prevote, 0, "block-B");
+        let proposer = select_weighted_proposer(&validators(), 71, 1, 1, "set-A", "genesis").unwrap();
+        let proposal = BftProposal { chain_id: 71, height: 1, round: 1, validator_set_hash: "set-A".into(),
+            proposer_id: proposer, parent_hash: "genesis".into(), block_hash: "block-B".into(),
+            block_data: b"block-bytes".to_vec(), valid_round_certificate: Some(qc), signature: b"proposal-valid".to_vec() };
+        assert_eq!(engine.decide_prevote(Some(&proposal), "genesis", &ProposalTestVerifier,
+            &ProposalTestVerifier, &BftTestVerifier).unwrap(), BftRoundAction::Prevote("block-B".into()));
+    }
+
+    #[test]
+    fn prevote_without_proposal_preserves_lock_or_votes_nil() {
+        let mut unlocked = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        assert_eq!(unlocked.decide_prevote(None, "genesis", &ProposalTestVerifier,
+            &ProposalTestVerifier, &BftTestVerifier).unwrap(), BftRoundAction::PrevoteNil);
+        let mut locked = BftRoundEngine::new(71, 1, 0, "set-A".into(), validators()).unwrap();
+        locked.enter_prevote().unwrap();
+        locked.record_prevote_qc(qc_for(VotePhase::Prevote, 0, "block-A"), &BftTestVerifier).unwrap();
+        let rc = RoundChangeCertificate { chain_id: 71, height: 1, target_round: 1,
+            validator_set_hash: "set-A".into(), messages: vec![
+                round_change("v1", 1, None), round_change("v2", 1, None), round_change("v3", 1, None),
+            ] };
+        locked.advance_round(&rc, &RoundChangeTestVerifier, &BftTestVerifier).unwrap();
+        assert_eq!(locked.decide_prevote(None, "genesis", &ProposalTestVerifier,
+            &ProposalTestVerifier, &BftTestVerifier).unwrap(), BftRoundAction::Prevote("block-A".into()));
     }
 
     #[test]
