@@ -9,6 +9,8 @@ on:
       - "rust-toolchain.toml"
       - "crates/**"
       - "tests/**"
+      - "scripts/devnet/**"
+      - "deploy/devnet/**"
       - "docs/**"
       - "README.md"
       - ".github/workflows/rust-l1.yml"
