@@ -17,7 +17,7 @@ Status meanings: NOT STARTED, DESIGN, IN PROGRESS, IMPLEMENTED, INTEGRATED, REVI
 | L1-04 | Hash and commitments | IN PROGRESS | SHA-256 domains and transaction Merkle prototype; state commitment design open |
 | L1-05 | Deterministic execution | IN PROGRESS | Basic state machine; typed actions, complete errors and invariants needed |
 | L1-06 | Fees and resources | DESIGN | Basic fee field exists; complete fee economics and numeric resource table absent |
-| L1-07 | Consensus | IN PROGRESS | Weighted quorum arithmetic hardened with u128-boundary regression test (commit e1755d6); complete BFT protocol, persistent safety state and independent safety review absent |
+| L1-07 | Consensus | IN PROGRESS | Weighted quorum arithmetic hardened; persistent checksummed validator safety store added with exclusive process lock, persist-before-sign vote intents, anti-equivocation checks, retained block lock, certificate-gated round/height transitions and restart tests. Complete BFT proposal/round-change/QC verification integration, validator networking, adversarial multi-process testing and independent safety review remain open |
 | L1-08 | Validator network | NOT STARTED | Production authenticated P2P not evidenced |
 | L1-09 | Node process | DESIGN | Rust libraries exist; production validator executable/lifecycle not evidenced |
 | L1-10 | Durable storage | IN PROGRESS | Full-block BlockStore plus versioned logical and atomic checksummed disk checkpoints; NodeLedger validates checkpoint height/hash/state-root against block history and replays later blocks. Compaction, bounded replay, multi-file crash atomicity and fault-injection testing remain open |
