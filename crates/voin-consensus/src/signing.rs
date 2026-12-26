@@ -63,7 +63,7 @@ pub fn proposal_signing_bytes(proposal: &BftProposal) -> Result<Vec<u8>, Consens
     match &proposal.valid_round_certificate {
         Some(qc) => {
             out.push(1);
-            out.extend_from_slice(&quorum_certificate_digest(qc)?.as_bytes());
+            out.extend_from_slice(quorum_certificate_digest(qc)?.as_bytes());
         }
         None => out.push(0),
     }
