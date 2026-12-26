@@ -61,6 +61,7 @@ impl<K: ValidatorKeyProvider> ProviderBackedConsensusCrypto<K> {
     }
 
     pub fn provider(&self) -> &K { &self.provider }
+    pub fn provider_arc(&self) -> Arc<K> { Arc::clone(&self.provider) }
 
     pub fn sign_vote(&self, mut vote: BftVote) -> Result<BftVote, ValidatorKeyError> {
         if vote.validator_id != self.provider.local_validator_id() {
