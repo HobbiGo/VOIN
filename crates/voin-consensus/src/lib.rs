@@ -524,6 +524,30 @@ impl BftRoundEngine {
     pub fn committed_block(&self) -> Option<&str> { self.committed.as_ref().map(|(hash, _)| hash.as_str()) }
 
 
+    /// Restores a previously persisted lock only from a fully reverified prevote QC.
+    /// This is intended for node restart recovery before accepting new proposals.
+    pub fn restore_lock_from_certificate<V: BftVoteVerifier>(
+        &mut self, qc: QuorumCertificate, verifier: &V,
+    ) -> Result<(), ConsensusError> {
+        if self.step != BftRoundStep::Propose || self.committed.is_some()
+            || qc.chain_id != self.chain_id || qc.height != self.height
+            || qc.validator_set_hash != self.validator_set_hash
+            || qc.phase != VotePhase::Prevote || qc.block_hash.is_empty()
+            || qc.round > self.round
+        { return Err(ConsensusError::InvalidRoundTransition); }
+        let context = QuorumContext { chain_id: self.chain_id, height: self.height,
+            round: qc.round, phase: VotePhase::Prevote,
+            validator_set_hash: self.validator_set_hash.clone() };
+        verify_quorum_certificate(&qc, &context, &self.validators, verifier)?;
+        if let Some((locked_round, locked_hash, _)) = &self.locked {
+            if qc.round < *locked_round || (qc.round == *locked_round && qc.block_hash != *locked_hash) {
+                return Err(ConsensusError::LockConflict);
+            }
+        }
+        self.valid_round = Some(qc.clone());
+        self.locked = Some((qc.round, qc.block_hash.clone(), qc));
+        Ok(())
+    }
     /// Selects a safe prevote after validating any supplied proposal.
     /// A locked block is retained unless the proposal carries a verified
     /// prevote QC at a round at least as high as the lock round.
