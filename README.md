@@ -180,6 +180,7 @@ node-local storage.
 - [VOIN Complete Build Execution Plan v1.0](docs/VOIN_COMPLETE_BUILD_EXECUTION_PLAN_v1.0.md) — complete ecosystem work packages, end-to-end flows, interface contracts, dependency gates, and final-audit scope.
 - [VOIN Implementation Status Register](docs/VOIN_IMPLEMENTATION_STATUS_REGISTER.md) — evidence-based initial status of every planned module and acceptance work.
 - [RFC 0001 Decision Review Pack D1–D9](docs/rfcs/VOIN_PROTOCOL_RFC_0001_DECISION_REVIEW_D1_D9.md) — technical proposals and acceptance tests for the open protocol decisions; not yet frozen.
+- [Implementation Progress 2026-12-26 (02)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_02.md) — source-review findings and weighted-quorum overflow correction evidence.
 - [Repository Audit Baseline](docs/audit/REPOSITORY_AUDIT_BASELINE_2026-12-26.md) — evidence-backed findings, risks, documentation drift, and audit completion criteria.
 - [File Classification Register](docs/audit/FILE_CLASSIFICATION_REGISTER.md) — working classification of canonical, supporting, EVM, compatibility, legacy, and CI files.
 - [Repository Remediation Backlog](docs/audit/REMEDIATION_BACKLOG.md) — prioritized audit, documentation, L1, CI, and retirement tasks.
