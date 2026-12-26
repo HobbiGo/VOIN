@@ -397,8 +397,6 @@ impl BftVoteAccumulator {
     }
 }
 
-#[derive(Debug, Error, PartialEq, Eq)]
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoundChange {
     pub chain_id: u64,
@@ -607,6 +605,7 @@ impl BftRoundEngine {
     }
 }
 
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum ConsensusError {
     #[error("validator set is empty")] EmptyValidatorSet,
     #[error("validator id is empty")] EmptyValidatorId,
