@@ -433,5 +433,57 @@ This v1.0 document locks the ecosystem direction and module boundaries. It does 
 4. Explicit protocol/API versioning and migration instructions.
 5. A recorded approval before implementation is treated as canonical.
 
+
+## 17. Original higher-layer innovation and future application platform
+
+### 17.1 Approved VOIN innovation capabilities
+
+VOIN may develop original technology at the protocol-orchestration, identity, proof-management, migration, and verifiable-service layers. The following five capabilities are approved architectural directions. They are design targets only; none should be described as implemented until specifications, code, tests, and security reviews demonstrate that status.
+
+1. **VOIN Adaptive Cryptography** — a policy-controlled cryptographic suite registry and selection mechanism. It selects only explicitly approved algorithms according to protocol version, key purpose, network policy, and migration state. It must reject downgrade attempts, ambiguous negotiation, unknown suites, and unsafe fallback. Selection rules must be deterministic wherever they affect consensus or transaction validity.
+2. **VOIN Proof Framework** — a modular framework to describe proof systems, public inputs, verification keys, versioning, resource limits, verifier implementations, and proof-policy requirements. It may support multiple ZK proof families over time. Each proof type requires a documented soundness model, trusted-setup assumptions where applicable, circuit/program review, test vectors, and independent audit. A proof is accepted only for the exact statement and public inputs it binds.
+3. **VOIN Hybrid Identity** — an identity and authorization model capable of associating multiple approved key types and signature suites with one account or identity. It must define key purpose, threshold/combination rules, key rotation, revocation, recovery, domain separation, and migration state. Hybrid authentication must not silently accept a weaker signature when policy requires stronger protection.
+4. **VOIN Secure Migration** — a verifiable lifecycle for migrating accounts, wallets, and identities between key formats or cryptographic suites. It must require proof of control of the old identity where available, explicit authorization of the destination identity, replay protection, migration nonce/state, recovery and dispute procedures, and a safe path for lost or compromised keys. Migration rules must be versioned and tested before activation.
+5. **VOIN Verifiable Compute** — a framework for checking whether off-chain computation satisfies a declared task specification. Depending on the workload, verification may use ZK proofs, deterministic replay, redundant execution, challenge sampling, trusted execution evidence, or combinations of methods. The system must state exactly what is proven and what remains trusted; a provider signature or execution receipt by itself does not prove that a result is correct.
+
+### 17.2 Cryptographic design rule
+
+VOIN's innovation principle is **original systems, proven cryptographic foundations**. The project may innovate in protocol design, orchestration, proof policy, identity composition, migration, APIs, and developer experience. It must not deploy newly invented foundational signature, hash, or proof mathematics as production security merely because the algorithm is original. Any proposed primitive requires a formal specification, public cryptanalysis, independent expert review, interoperability vectors, implementation audits, and a conservative adoption process. Prefer standardized and mature algorithms for production security.
+
+Adaptive selection must never become an uncontrolled algorithm marketplace. Only suites admitted through protocol governance and independent review may be activated. Consensus-critical verification must be deterministic and locally available; it must not depend on a remote AI service, external proof marketplace, or a single vendor.
+
+### 17.3 Future application domains
+
+VOIN is designed to be a potential infrastructure foundation for applications that may become more important as computing, display, sensor, and network technologies advance. Candidate domains include:
+
+- **Digital identity and trusted devices:** portable identity, device enrollment, authorization, revocation, and recovery.
+- **Real-time digital communication:** identity-bound calling and meeting sessions, permissions, consent, payment, service credentials, and verifiable session records.
+- **Immersive and holographic-style presence:** identity, access control, content ownership/rights, consent, payments, and verification for AR/VR/XR or future volumetric/holographic experiences.
+- **AI and autonomous services:** identity for agents, scoped permissions, service payments, job attestations, and verifiable compute policies.
+- **Connected devices and digital services:** device identity, service authorization, event attestations, and auditable machine-to-machine transactions.
+- **Digital ownership and creator ecosystems:** portable credentials, provenance commitments, access entitlements, and programmable settlement where legally and technically appropriate.
+
+These are possible application domains, not promises that VOIN itself will build holographic displays, phones, radio access networks, cameras, codecs, AI models, or media platforms. Such products require specialized hardware, operating systems, media codecs, low-latency transport, edge/cloud compute, bandwidth, and application software. VOIN can supply selected trust and coordination functions around those systems.
+
+### 17.4 Separation of media plane and trust plane
+
+Future real-time voice, video, spatial media, and holographic-style sessions must use purpose-built media infrastructure and suitable standards/protocols (for example, WebRTC-based real-time communication where appropriate). Large media streams, raw video, spatial frames, and continuous sensor data must not be written to Layer-1 or wait for blockchain finality. VOIN's role is the **trust plane**, not the media transport plane.
+
+Possible VOIN integration points include:
+
+- identity and session credential issuance/verification;
+- access permissions, user consent, and revocation;
+- payment and usage settlement;
+- content provenance and rights commitments;
+- tamper-evident audit commitments and selected event attestations;
+- verification of selected AI or edge-compute results through VOIN Proof Framework and Verifiable Compute.
+
+All integrations must minimize personal data on-chain. Store sensitive media and personal information off-chain under appropriate privacy and retention controls; place only necessary commitments or settlement references on the ledger. No application may assume that blockchain inclusion guarantees low latency, confidentiality of public data, or truthfulness of external sensor/media inputs.
+
+### 17.5 Adoption and readiness gates
+
+Future application modules must not interrupt the fixed Layer-1 development sequence. They may proceed as research and interface specifications, but production integration requires stable protocol interfaces, cryptographic policy, identity/key lifecycle, durable node operation, and appropriate independent review. Each application must define its own threat model, privacy model, service-level requirements, external infrastructure dependencies, and failure behavior. The existence of the VOIN ecosystem does not by itself establish market adoption, interoperability, performance, or commercial viability.
+
+
 ---
 End of VOIN Master Technical Blueprint v1.0.
