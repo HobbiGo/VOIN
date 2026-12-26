@@ -161,7 +161,8 @@ mod tests {
         assert_eq!(restored.state_root, state.state_root());
 
         let mut bytes = fs::read(&path).unwrap();
-        bytes[bytes.len() / 2] ^= 1;
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 1;
         fs::write(&path, bytes).unwrap();
         assert!(matches!(store.load(), Err(DiskSnapshotError::Json(_)) | Err(DiskSnapshotError::ChecksumMismatch)));
         let _ = fs::remove_file(path);
