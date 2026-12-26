@@ -141,10 +141,12 @@ genesis and checks the resulting state roots. The older `LedgerJournal` in
 `voin-node/src/lib.rs` remains a reference-only journal and must not be confused with
 `BlockStore`.
 
-This is still development storage, not a production validator database. Snapshots,
-compaction, bounded replay, durable state snapshots, comprehensive fault injection,
-crash/restart testing, and independent recovery review remain outstanding. Do not claim
-production durability or bounded recovery until those gates pass.
+This is still development storage, not a production validator database. A versioned logical
+state snapshot and atomic checksummed disk checkpoint with block-height/hash/state-root
+binding are implemented. The full block log is still validated at startup; compaction,
+bounded replay, comprehensive fault injection, crash/restart testing, and independent
+recovery review remain outstanding. Do not claim production durability or bounded recovery
+until those gates pass.
 
 ## Security direction
 
@@ -182,6 +184,7 @@ node-local storage.
 - [RFC 0001 Decision Review Pack D1–D9](docs/rfcs/VOIN_PROTOCOL_RFC_0001_DECISION_REVIEW_D1_D9.md) — technical proposals and acceptance tests for the open protocol decisions; not yet frozen.
 - [Implementation Progress 2026-12-26 (02)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_02.md) — source-review findings and weighted-quorum overflow correction evidence.
 - [Implementation Progress 2026-12-26 (03)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_03.md) — strict signed-transaction parsing, Rust L1 RPC admission boundary, legacy storage decoder separation, and CI evidence.
+- [Implementation Progress 2026-12-26 (04)](docs/audit/IMPLEMENTATION_PROGRESS_2026-12-26_04.md) — atomic disk checkpoints, chain-bound snapshot restoration, and CI evidence.
 - [Repository Audit Baseline](docs/audit/REPOSITORY_AUDIT_BASELINE_2026-12-26.md) — evidence-backed findings, risks, documentation drift, and audit completion criteria.
 - [File Classification Register](docs/audit/FILE_CLASSIFICATION_REGISTER.md) — working classification of canonical, supporting, EVM, compatibility, legacy, and CI files.
 - [Repository Remediation Backlog](docs/audit/REMEDIATION_BACKLOG.md) — prioritized audit, documentation, L1, CI, and retirement tasks.
