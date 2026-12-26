@@ -116,6 +116,8 @@ impl ConsensusRound {
         }
         RoundDecision::Pending
     }
+    pub fn chain_id(&self) -> u64 { self.chain_id }
+    pub fn validator_set_hash(&self) -> &str { &self.validator_set_hash }
     pub fn height(&self) -> u64 { self.height }
     pub fn round(&self) -> u32 { self.round }
 }
