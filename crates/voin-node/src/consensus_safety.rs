@@ -363,7 +363,7 @@ pub enum SafetyStoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{thread, time::{SystemTime, UNIX_EPOCH}};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn path() -> PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -417,7 +417,7 @@ mod tests {
                 Err(SafetyStoreError::LockedBlockConflict)));
         }
         {
-            let store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
+            let mut store = PersistentSafetyStore::open(&path, 71, "validator-1", "set-A").unwrap();
             assert_eq!(store.locked_block_hash(), Some("block-A"));
             assert_eq!(store.round(), 1);
             assert_eq!(store.authorize_vote(1, 1, VotePhase::Prevote, "block-A").unwrap(),
