@@ -18,12 +18,19 @@ use voin_node::{
 const CHAIN_ID: u64 = 71;
 const VALIDATOR_SET_HASH: &str = "voin-dev-four-process-set-v1";
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-const TEST_SIGNATURE: &[u8] = b"voin-four-process-harness-test-signature-v1";
+fn test_signature_for(validator_id: &str) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(b"VOIN:DEV-ONLY-TEST-SIGNATURE:v1\\0");
+    hash.update(b"public-test-fixture-key:");
+    hash.update(validator_id.as_bytes());
+    hash.finalize().to_vec()
+}
 
 struct DevelopmentOnlyTestVerifier;
 impl BftVoteVerifier for DevelopmentOnlyTestVerifier {
     fn verify(&self, vote: &BftVote) -> bool {
-        vote.signature == TEST_SIGNATURE
+        vote.signature == test_signature_for(&vote.validator_id)
             && (1..=4).any(|n| vote.validator_id == format!("validator-{n}"))
     }
 }
