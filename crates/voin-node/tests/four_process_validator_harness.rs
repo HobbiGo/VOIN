@@ -1,7 +1,7 @@
 //! Parent harness: launches four independent child validator processes.
 //! All signatures and validator identities are development-only test fixtures.
 
-use std::{path::PathBuf, process::Command, time::{SystemTime, UNIX_EPOCH}};
+use std::{path::PathBuf, process::{Command, Stdio}, time::{SystemTime, UNIX_EPOCH}};
 
 use voin_consensus::{BftVote, QuorumCertificate, VotePhase};
 use voin_core::{Block, BlockHeader, ChainConfig, ExecutionConfig, StateMachine, PROTOCOL_VERSION};
@@ -9,7 +9,14 @@ use voin_core::{Block, BlockHeader, ChainConfig, ExecutionConfig, StateMachine, 
 const CHAIN_ID: u64 = 71;
 const VALIDATOR_SET_HASH: &str = "voin-dev-four-process-set-v1";
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-const TEST_SIGNATURE: &[u8] = b"voin-four-process-harness-test-signature-v1";
+fn test_signature_for(validator_id: &str) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(b"VOIN:DEV-ONLY-TEST-SIGNATURE:v1\\0");
+    hash.update(b"public-test-fixture-key:");
+    hash.update(validator_id.as_bytes());
+    hash.finalize().to_vec()
+}
 
 fn build_block() -> Block {
     let state = StateMachine::from_genesis(
@@ -49,7 +56,7 @@ fn commit_qc(block_hash: &str) -> QuorumCertificate {
             validator_set_hash: VALIDATOR_SET_HASH.to_owned(),
             validator_id: format!("validator-{n}"),
             block_hash: block_hash.to_owned(),
-            signature: TEST_SIGNATURE.to_vec(),
+            signature: test_signature_for(&format!("validator-{n}")),
         }).collect(),
     }
 }
@@ -67,17 +74,26 @@ fn four_independent_processes_persist_and_reopen_the_same_commit() {
     let block_hash = block.hash().unwrap();
     let qc_json = serde_json::to_string(&commit_qc(&block_hash)).unwrap();
     let child = env!("CARGO_BIN_EXE_voin-validator-test-child");
-    let mut proofs = Vec::new();
-
+    // Spawn every validator before waiting so four OS processes overlap in time.
+    let mut children = Vec::new();
     for n in 1..=4 {
         let validator_id = format!("validator-{n}");
         let data_dir = root.join(&validator_id);
-        let output = Command::new(child)
+        let child_process = Command::new(child)
             .arg("--validator-id").arg(&validator_id)
             .arg("--data-dir").arg(&data_dir)
             .arg("--qc-json").arg(&qc_json)
-            .output()
-            .unwrap_or_else(|error| panic!("failed to start {validator_id}: {error}"));
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap_or_else(|error| panic!("failed to spawn {validator_id}: {error}"));
+        children.push((validator_id, child_process));
+    }
+
+    let mut proofs = Vec::new();
+    for (validator_id, child_process) in children {
+        let output = child_process.wait_with_output()
+            .unwrap_or_else(|error| panic!("failed waiting for {validator_id}: {error}"));
         assert!(
             output.status.success(),
             "{validator_id} failed. stdout={} stderr={}",
