@@ -96,9 +96,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut evidence = ConsensusEvidenceStore::open(&evidence_path, CHAIN_ID)?;
 
     // Development harness models a previously delivered QC. Every child process
-    // independently checks its context and quorum before advancing its own stores.
-    ledger.append_block(block)?;
-    evidence.record_verified_commit_qc(qc.clone())?;
+    // verifies the full certificate context and quorum BEFORE any durable commit write.
     let validators = validator_set()?;
     let context = QuorumContext {
         chain_id: CHAIN_ID,
@@ -108,6 +106,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         validator_set_hash: VALIDATOR_SET_HASH.to_owned(),
     };
     verify_quorum_certificate(&qc, &context, &validators, &DevelopmentOnlyTestVerifier)?;
+    ledger.append_block(block)?;
+    evidence.record_verified_commit_qc(qc.clone())?;
     let recovered = PersistentBftRuntime::recover_commit_gap(
         &mut safety, &evidence, &ledger, &validators, VALIDATOR_SET_HASH,
         &DevelopmentOnlyTestVerifier,
