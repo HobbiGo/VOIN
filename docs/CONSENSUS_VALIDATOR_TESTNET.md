@@ -52,8 +52,13 @@ components must not be conflated.
 The weighted-voting prototype is not a complete BFT implementation. It does not
 yet provide the full leader/proposal lifecycle, timeouts, round changes, lock/unlock
 rules, validator-set transitions, production vote authentication, network transport,
-or a complete safety/liveness proof. The integration test models validator identities
-in one process; it is not a distributed multi-node network test.
+or a complete safety/liveness proof. A feature-gated four-process persistence harness now launches four independent child
+OS processes with separate data directories and validator identities. Each child
+independently verifies a parent-supplied development QC, persists/reopens its own
+block/evidence/safety/checkpoint stores, and emits a commit proof. This is a genuine
+process-level persistence test, but it is NOT a live distributed consensus test:
+the children do not exchange BFT messages, the QC is supplied by the parent, and
+the verifier uses deterministic test-only signature fixtures.
 
 The full-block store is still development storage. It lacks snapshots, compaction,
 bounded replay, a production authenticated state database, complete disk-failure

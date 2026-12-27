@@ -91,7 +91,7 @@ Status meanings: NOT STARTED, DESIGN, IN PROGRESS, IMPLEMENTED, INTEGRATED, REVI
 | OPS-04 | Dependency security | IN PROGRESS | Lockfiles and CI exist; comprehensive advisory/SBOM review open |
 | OPS-05 | Incident response | DESIGN | Blueprint requirements; complete operational runbooks and drills required |
 | OPS-06 | Documentation | IN PROGRESS | Blueprint, RFC and audits exist; keep synchronized with implementation |
-| OPS-07 | Test infrastructure | IN PROGRESS | Rust/Python/Worker workflows plus in-process validator partition/delayed-message/equivocation and multi-node crash-boundary recovery tests exist. Process-level multi-validator harness, fuzz/property/model-based schedules, broader storage fault injection, soak/load and differential suites remain incomplete |
+| OPS-07 | Test infrastructure | IN PROGRESS | Rust/Python/Worker workflows plus in-process validator partition/delayed-message/equivocation and multi-node crash-boundary recovery tests exist. A feature-gated four-process persistence/commit-recovery harness now launches four independent child processes, verifies a supplied test-only 3-of-4 QC, persists/reopens separate stores, and compares commit proofs; it is not live BFT message exchange. Fuzz/property/model-based schedules, real process-level consensus networking, broader storage fault injection, soak/load and differential suites remain incomplete |
 | FUT-01 | Communication/session trust | DESIGN | Application integration concept only; media transport remains off-chain |
 | FUT-02 | Connected-device identity | DESIGN | Application integration concept only |
 | FUT-03 | Creator/content rights | DESIGN | Application integration concept only |

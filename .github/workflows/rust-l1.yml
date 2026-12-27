@@ -2,7 +2,7 @@ name: VOIN Rust L1
 
 on:
   push:
-    branches: [main, "feat/**", "feature/**"]
+    branches: [main, "feat/**", "feature/**", "work/**"]
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
@@ -37,17 +37,12 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Format changed Rust modules before validation
-        shell: bash
+      - name: Format Rust workspace
         run: |
-          BASE_REF="${{ github.base_ref || 'main' }}"
-          git fetch origin "$BASE_REF"
-          FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*.rs')
-          if [ -n "$FILES" ]; then
-            printf '%s\n' "$FILES" | xargs rustfmt --edition 2024
-            printf '%s\n' "$FILES" | xargs rustfmt --check --edition 2024
-          else
-            echo "No changed Rust files."
-          fi
+          cargo fmt --all
+          cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - name: Run development-only four-process validator harness before fault matrix
+        run: cargo test -p voin-node --features dev-validator-harness --test four_process_validator_harness -- --nocapture
+      - name: Run workspace tests and consensus fault matrix after process proofs
+        run: cargo test --workspace
