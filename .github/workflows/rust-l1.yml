@@ -2,7 +2,7 @@ name: VOIN Rust L1
 
 on:
   push:
-    branches: [main, "feat/**", "feature/**"]
+    branches: [main, "feat/**", "feature/**", "work/**"]
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
@@ -44,10 +44,12 @@ jobs:
           git fetch origin "$BASE_REF"
           FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*.rs')
           if [ -n "$FILES" ]; then
-            printf '%s\n' "$FILES" | xargs rustfmt --edition 2024
-            printf '%s\n' "$FILES" | xargs rustfmt --check --edition 2024
+            printf '%s\\n' "$FILES" | xargs rustfmt --edition 2024
+            printf '%s\\n' "$FILES" | xargs rustfmt --check --edition 2024
           else
             echo "No changed Rust files."
           fi
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Run development-only four-process validator harness
+        run: cargo test -p voin-node --features dev-validator-harness --test four_process_validator_harness -- --nocapture
