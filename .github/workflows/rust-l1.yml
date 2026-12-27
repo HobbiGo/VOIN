@@ -42,6 +42,7 @@ jobs:
           cargo fmt --all
           cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
-      - name: Run development-only four-process validator harness
+      - name: Run development-only four-process validator harness before fault matrix
         run: cargo test -p voin-node --features dev-validator-harness --test four_process_validator_harness -- --nocapture
+      - name: Run workspace tests and consensus fault matrix after process proofs
+        run: cargo test --workspace
