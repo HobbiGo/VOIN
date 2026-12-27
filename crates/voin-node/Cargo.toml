@@ -6,6 +6,10 @@ license.workspace = true
 rust-version.workspace = true
 description = "Persistent local validator journal and testnet harness"
 
+[features]
+default = []
+dev-validator-harness = []
+
 [dependencies]
 voin-core = { path = "../voin-core" }
 voin-consensus = { path = "../voin-consensus" }
@@ -18,3 +22,10 @@ thiserror.workspace = true
 
 [dev-dependencies]
 voin-consensus = { path = "../voin-consensus" }
+
+[[bin]]
+name = "voin-validator-test-child"
+path = "src/bin/voin-validator-test-child.rs"
+required-features = ["dev-validator-harness"]
+test = false
+bench = false
