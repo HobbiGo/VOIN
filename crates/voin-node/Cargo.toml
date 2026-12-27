@@ -29,3 +29,8 @@ path = "src/bin/voin-validator-test-child.rs"
 required-features = ["dev-validator-harness"]
 test = false
 bench = false
+
+[[test]]
+name = "four_process_validator_harness"
+path = "tests/four_process_validator_harness.rs"
+required-features = ["dev-validator-harness"]
