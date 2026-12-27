@@ -37,18 +37,10 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Format changed Rust modules before validation
-        shell: bash
+      - name: Format Rust workspace
         run: |
-          BASE_REF="${{ github.base_ref || 'main' }}"
-          git fetch origin "$BASE_REF"
-          FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*.rs')
-          if [ -n "$FILES" ]; then
-            printf '%s\\n' "$FILES" | xargs rustfmt --edition 2024
-            printf '%s\\n' "$FILES" | xargs rustfmt --check --edition 2024
-          else
-            echo "No changed Rust files."
-          fi
+          cargo fmt --all
+          cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - name: Run development-only four-process validator harness
